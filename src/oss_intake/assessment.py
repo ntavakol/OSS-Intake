@@ -277,6 +277,11 @@ def _enrich(args, net, findings: list, warnings: list[str]):
             if amz.get("errors"):
                 warnings.append(f"Amazon Linux advisories (ALAS) could not be loaded ({amz['error']}); Amazon Linux "
                                 "fixes stay undated")
+            if amz.get("https_only"):
+                from .openvsx import INSTALL_SIGNATURES
+
+                warnings.append(f"The {' and '.join(amz['https_only'])} repository metadata was protected by HTTPS "
+                                f"only: checking its signature needs the signatures extra: {INSTALL_SIGNATURES}")
             if amz.get("pages_unread"):
                 warnings.append(f"{amz['pages_unread']} Amazon Linux advisory pages (alas.aws.amazon.com) were not "
                                 "read; those fixes are dated by the advisory's issued date, which is usually a few "

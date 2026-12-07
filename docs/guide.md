@@ -639,8 +639,12 @@ exactly the fixed version, found in the repository metadata dnf reads (cdn.amazo
 repomd.xml, then updateinfo.xml.gz, checked against the SHA-256 in repomd.xml; always the latest repository), and
 dated by the "Advisory Released Date" on its alas.aws.amazon.com page (one request per advisory, up to 300). The
 metadata's own issued date is usually a few days earlier than the release; it is used only when a page cannot be
-read, and the date's source says so. AL2 Extras packages (kernel-5.10, docker and others) and the original
-Amazon Linux AMI are not covered yet.
+read, and the date's source says so. For Amazon Linux 2023, repomd.xml's own signature (repomd.xml.asc, by the
+Amazon Linux 2023 key, bundled and pinned by the fingerprint AWS publishes) is checked first, as dnf does with
+`repo_gpgcheck` on; a signature that is missing or does not verify leaves Amazon Linux 2023 fixes undated, with a
+warning. This check needs the `signatures` extra; without it the run says the metadata was protected by HTTPS only.
+Amazon Linux 2 publishes no signature, so its metadata is protected by HTTPS only. AL2 Extras packages
+(kernel-5.10, docker and others) and the original Amazon Linux AMI are not covered yet.
 For the Go standard library they come from the Go release history (go.dev/doc/devel/release).
 Packages with no dated source yet, such as runtimes detected only from a binary, are counted as
 "fix date unknown" rather than guessed. The `fix_date_source` column in findings.csv shows where each date came from.

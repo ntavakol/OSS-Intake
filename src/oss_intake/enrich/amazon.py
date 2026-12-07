@@ -4,8 +4,11 @@ Trivy finds Amazon Linux's vulnerable packages but reports no ALAS advisory IDs.
 the repository metadata dnf reads, as well as on alas.aws.amazon.com: each <update> has its ID (ALAS2023-...,
 ALAS2-...), an issued date, its CVEs, and the fixed packages by name, version and release. The path is the one
 dnf follows: mirror.list names the repository, its repodata/repomd.xml gives updateinfo.xml.gz with its SHA-256,
-which is checked. It is always the "latest" repository: AL2023's versioned repositories are frozen at release and
-miss later advisories.
+which is checked. For Amazon Linux 2023, repomd.xml's own signature (repodata/repomd.xml.asc, by the Amazon Linux
+2023 key, pgpsig.py) is checked first, as dnf does with repo_gpgcheck on: a missing, unreadable or failing signature
+means no dates from that release; without the signatures extra the rest is still checked and the run says the
+metadata was protected by HTTPS only. Amazon Linux 2 publishes no signature, so it is protected by HTTPS only. It
+is always the "latest" repository: AL2023's versioned repositories are frozen at release and miss later advisories.
 
 A finding is matched to the advisories that list its CVE for its package at exactly the fixed version Trivy reports
 (many CVEs appear in several advisories, a later one fixing the same CVE again, so the CVE alone is not enough).
@@ -30,6 +33,7 @@ import zlib
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
+from .. import pgpsig
 from ..http import Http, HttpError
 from ..models import Finding
 from ..versions import nearest_fix
@@ -43,6 +47,7 @@ MAX_PAGES = 300  # advisory pages read per run; the rest are dated by their issu
 PAGE_WORKERS = 8
 MAX_PAGE_FAILURES = 3  # then the site is taken as down, and the rest are dated by their issued date
 _RELEASED = re.compile(r"Advisory\s+Released\s+Date:\s*(\d{4}-\d{2}-\d{2})")
+MAX_REPOMD = 1024 * 1024  # the files were about 4 KB
 MAX_GZ = 64 * 1024 * 1024  # the files were 2.0 and 1.6 MB compressed
 MAX_XML = 256 * 1024 * 1024  # and 19 and 16 MB unpacked
 _REPO_NS = "{http://linux.duke.edu/metadata/repo}"
@@ -154,12 +159,25 @@ def parse(xml: bytes) -> dict[tuple[str, str], list[tuple[str, datetime, str]]]:
     return out
 
 
-def load(http: Http, release: str) -> dict[tuple[str, str], list[tuple[str, datetime, str]]]:
-    """The advisories of one release, fetched and checked as dnf would (HTTPS, then the SHA-256 in repomd.xml)."""
+def load(http: Http, release: str) -> tuple[dict[tuple[str, str], list[tuple[str, datetime, str]]], str]:
+    """The advisories of one release, fetched and checked as dnf would (HTTPS; for Amazon Linux 2023, repomd.xml's
+    signature; then the SHA-256 in repomd.xml), and how repomd.xml was protected: "signature", "https_only" (no
+    signatures extra), or "https" (Amazon Linux 2, which publishes no signature)."""
     base = _repository(http, release)
-    status, repomd = http.get_text(f"{base}/repodata/repomd.xml")
+    status, raw = http.get_bytes(f"{base}/repodata/repomd.xml", MAX_REPOMD)
     if status != 200:
         raise _Bad(f"repomd.xml answered HTTP {status}")
+    protection = "https"
+    if release == "2023":
+        status, armored = http.get_bytes(f"{base}/repodata/repomd.xml.asc", pgpsig.MAX_ARMOR)
+        if status != 200:
+            raise _Bad(f"repomd.xml.asc answered HTTP {status}; Amazon Linux 2023 signs its repository metadata, "
+                       "so repomd.xml is not trusted without it")
+        try:
+            protection = "signature" if pgpsig.verify(raw, armored) == "verified" else "https_only"
+        except pgpsig.BadSignature as exc:
+            raise _Bad(f"repomd.xml's signature: {exc}") from None
+    repomd = raw.decode("utf-8", errors="replace")
     href, digest, size = _updateinfo_location(repomd)
     if size > MAX_GZ:
         raise _Bad(f"updateinfo is {size} bytes, over the {MAX_GZ // (1024 * 1024)} MB limit")
@@ -175,7 +193,7 @@ def load(http: Http, release: str) -> dict[tuple[str, str], list[tuple[str, date
         raise _Bad(f"updateinfo cannot be unpacked ({exc})") from None
     if len(xml) > MAX_XML:
         raise _Bad(f"updateinfo unpacks to over {MAX_XML // (1024 * 1024)} MB")
-    return parse(xml)
+    return parse(xml), protection
 
 
 def page_url(adv: str) -> str | None:
@@ -223,7 +241,8 @@ def enrich(http: Http, findings: list[Finding]) -> dict:
     that lists the finding's CVE for its package at exactly the fixed version (cdn.amazonlinux.com). Mutates
     findings in place; returns stats: candidates, found, releases (loaded), errors (releases that could not be
     loaded), error (the reasons), pages (advisory pages whose date was read), pages_unread (dated by their issued
-    date instead), skipped_limit (over MAX_PAGES)."""
+    date instead), skipped_limit (over MAX_PAGES); https_only (the releases whose signed metadata could not be
+    checked, the signatures extra not being installed), only when there are any."""
     stats: dict = {"candidates": 0, "found": 0, "releases": [], "errors": 0, "pages": 0, "pages_unread": 0,
                    "skipped_limit": 0}
     index: dict[str, dict | None] = {}
@@ -238,8 +257,10 @@ def enrich(http: Http, findings: list[Finding]) -> dict:
         stats["candidates"] += 1
         if release not in index:
             try:
-                index[release] = load(http, release)
+                index[release], protection = load(http, release)
                 stats["releases"].append(NAMES[release])
+                if protection == "https_only":
+                    stats.setdefault("https_only", []).append(NAMES[release])
             except (_Bad, HttpError, ValueError) as exc:
                 index[release] = None
                 stats["errors"] += 1

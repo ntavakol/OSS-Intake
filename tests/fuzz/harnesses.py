@@ -8,6 +8,7 @@ them on their seeds and on simple mutations of those, without Atheris, on every 
 from __future__ import annotations
 
 import atexit
+import base64
 import contextlib
 import io
 import json
@@ -28,6 +29,7 @@ from oss_intake import (
     integrity,
     likelihood,
     merge,
+    pgpsig,
     report,
     sbom,
     vscode,
@@ -228,6 +230,19 @@ def crx_signature(data: bytes) -> None:
     crxsign.check(_file(b"Cr24" + struct.pack("<II", 3, len(data)) + data + CRX_ZIP, "framed.crx"))
 
 
+# Amazon's real repomd.xml (tests/fixtures/real), so a seed signature verifies and the fuzzer starts on the good path.
+AL2023_REPOMD = (Path(__file__).resolve().parent.parent / "fixtures" / "real" / "al2023-repomd.xml").read_bytes()
+
+
+def repo_signature(data: bytes) -> None:
+    """A repository metadata signature (pgpsig.verify over Amazon's repomd.xml, with the pinned key): the bytes as
+    the armored file, and armored as the packet, so the fuzzer reaches the armor, packet and subpacket readers."""
+    wrapped = b"-----BEGIN PGP SIGNATURE-----\n\n" + base64.encodebytes(data) + b"-----END PGP SIGNATURE-----\n"
+    for armored in (data, wrapped):
+        with contextlib.suppress(pgpsig.BadSignature):  # the clean refusal amazon.load reports
+            pgpsig.verify(AL2023_REPOMD, armored)
+
+
 def _crx_zip() -> bytes:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as z:
@@ -317,7 +332,7 @@ def service_data(data: bytes) -> None:
 TARGETS = {f.__name__: f for f in (sbom_file, inventory_csv, decisions_file, renv_lock, scanner_report,
                                    scanner_report_run, osv_advisory, vsix_archive, vsix_files, checksums,
                                    likelihood_config, govulncheck_output, service_data, plugin_signature,
-                                   crx_archive, ext_manifest, crx_signature)}
+                                   crx_archive, ext_manifest, crx_signature, repo_signature)}
 
 
 def run(name: str):
