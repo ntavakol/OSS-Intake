@@ -5,6 +5,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- The command builder names Amazon Linux among the fix-date record sources it says a scan contacts; the hosts
+  (cdn.amazonlinux.com, alas.aws.amazon.com) were already listed.
+
 ## [0.22.0] - 2026-11-24
 
 A feature release: upgrade from 0.21.0. oss-intake now checks browser extensions for Chrome, Edge and Brave,
