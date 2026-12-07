@@ -31,6 +31,7 @@ from oss_intake import (
     merge,
     pgpsig,
     report,
+    safari,
     sbom,
     vscode,
     zipsign,
@@ -243,6 +244,17 @@ def repo_signature(data: bytes) -> None:
             pgpsig.verify(AL2023_REPOMD, armored)
 
 
+def safari_plist(data: bytes) -> None:
+    """A Safari extension's Info.plist (safari.parse_plist, XML or binary), then what analyse reads from it: the
+    site access an app extension declares and the scripts it injects."""
+    info = safari.parse_plist(data)
+    if info is not None:
+        safari.site_permissions(info)
+        ns = info.get("NSExtension")
+        if isinstance(ns, dict):
+            safari._listed(ns, "SFSafariContentScript", "Script")
+
+
 def _crx_zip() -> bytes:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as z:
@@ -332,7 +344,7 @@ def service_data(data: bytes) -> None:
 TARGETS = {f.__name__: f for f in (sbom_file, inventory_csv, decisions_file, renv_lock, scanner_report,
                                    scanner_report_run, osv_advisory, vsix_archive, vsix_files, checksums,
                                    likelihood_config, govulncheck_output, service_data, plugin_signature,
-                                   crx_archive, ext_manifest, crx_signature, repo_signature)}
+                                   crx_archive, ext_manifest, crx_signature, repo_signature, safari_plist)}
 
 
 def run(name: str):

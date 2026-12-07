@@ -129,6 +129,16 @@
    "says": "not Firefox ones yet"
   },
   {
+   "input": "/Applications/Example.app",
+   "status": "no",
+   "says": "oss-intake --path Example.app"
+  },
+  {
+   "input": "~/Downloads/Example Extension.appex/",
+   "status": "no",
+   "says": "--browser safari"
+  },
+  {
    "input": "https://example.com/x",
    "status": "unknown"
   },

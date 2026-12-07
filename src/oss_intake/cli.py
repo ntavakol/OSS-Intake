@@ -23,6 +23,7 @@ from . import (
     likelihood,
     openvsx,
     registry_check,
+    safari,
     sbom,
     scanning,
     vscode,
@@ -186,6 +187,9 @@ def _browser_path(args: argparse.Namespace) -> None:
         return
     if args.image or args.path or args.package or args.download_input:
         raise UsageError("give --browser on its own, not with --image, --path, --package or a download")
+    if args.browser == "safari":
+        _safari_path(args)
+        return
     if args.browser_extension and not browserext.ID_RE.match(args.browser_extension):
         raise UsageError(f"--browser-extension {args.browser_extension}: an extension ID is 32 letters a to p, as "
                          "shown on the browser's extensions page")
@@ -205,6 +209,30 @@ def _browser_path(args: argparse.Namespace) -> None:
             raise UsageError(f"--browser-extension {args.browser_extension} is not installed in {name}'s default "
                              "profile")
     args.path = str(folder)
+
+
+def _safari_path(args: argparse.Namespace) -> None:
+    """--browser safari (macOS): the apps in /Applications, or with --browser-extension the one .appex with that
+    bundle identifier. Which extensions are turned on is not read (macOS protects that file)."""
+    if sys.platform != "darwin":
+        raise UsageError("--browser safari works on macOS only; elsewhere, give --path to an app or .appex copied "
+                         "from a Mac")
+    if args.browser_extension:
+        m = safari.SAFARI_ID_RE.match(args.browser_extension)
+        if not m:
+            raise UsageError(f"--browser-extension {args.browser_extension}: for Safari, give the extension's bundle "
+                             "identifier, such as com.example.app.extension")
+        try:
+            hits = [x for x in safari.find(safari.APPLICATIONS) if (safari.read_plist(x / "Contents" / "Info.plist")
+                                                                    or {}).get("CFBundleIdentifier") == m["bundle"]]
+        except inputs.InputError as exc:
+            raise UsageError(f"--browser safari: {exc}") from None
+        if not hits:
+            raise UsageError(f"--browser-extension {args.browser_extension}: no Safari extension with that bundle "
+                             f"identifier in {safari.APPLICATIONS}")
+        args.path = str(hits[0])
+        return
+    args.path = str(safari.APPLICATIONS)
 
 
 def _cmd_scan(args: argparse.Namespace, http: Http | None = None) -> int:
@@ -230,18 +258,21 @@ def _cmd_scan(args: argparse.Namespace, http: Http | None = None) -> int:
         args.path = str(p)
         args.path_kind = inputs.classify(p)
         if args.browser and args.path_kind != "browser":
+            if args.browser == "safari":
+                raise UsageError(f"--browser safari: no app in {safari.APPLICATIONS} contains a Safari extension")
             raise UsageError(f"--browser {args.browser}: no extensions are installed in "
                              f"{browserext.BROWSERS[args.browser]}'s default profile"
                              + (" with that ID" if args.browser_extension else ""))
     if args.compare_with:
         old = Path(args.compare_with).expanduser()
         if args.path_kind == "browser":
-            if not browserext.is_single(Path(args.path)):
+            single = safari.is_single if safari.is_input(Path(args.path)) else browserext.is_single
+            if not single(Path(args.path)):
                 raise UsageError("--compare-with needs --path to one browser extension (a .crx or its folder), not "
-                                 "a profile or a folder of extensions")
-            if not old.exists() or not browserext.is_single(old):
+                                 "a profile or a folder of extensions (for Safari: one .appex, or an app holding one)")
+            if not old.exists() or not single(old):
                 raise UsageError(f"--compare-with {args.compare_with}: not a browser extension (a .crx or its "
-                                 "folder)")
+                                 "folder; for Safari, an .appex or an app holding one)")
         else:
             if args.path_kind != "vscode" or (args.path and not vscode.is_single(Path(args.path))):
                 raise UsageError("--compare-with needs --path to one VS Code extension (a .vsix or its folder) or "
@@ -503,19 +534,29 @@ def _plan_and_scan(args, chosen, out, http, warnings, formats, as_of, release_ov
     # Browser extensions: each manifest's permissions and set-up, and the known-bad list; nothing in them is run.
     args.browser_info = None
     if args.path_kind == "browser":
-        args.browser_info = browserext.assess(Path(args.scan_target), staged=Path(args.path).is_file(),
-                                              browser=args.browser)
+        is_safari = safari.is_input(Path(args.path))
+        if is_safari:  # Info.plist and signature read where the extensions are; resources from the staged copy
+            args.browser_info = safari.assess(Path(args.path), Path(args.scan_target), browser=args.browser)
+        else:
+            args.browser_info = browserext.assess(Path(args.scan_target), staged=Path(args.path).is_file(),
+                                                  browser=args.browser)
         if Path(args.path).is_file():  # a .crx: its CRX3 signature, and the ID its developer's key gives
             browserext.apply_signature(args.browser_info, Path(args.path))
         if args.compare_with:
             new = args.browser_info["extensions"][0]
-            old = browserext.assess(Path(args.compare_target), staged=Path(args.compare_with).is_file())
+            if is_safari:
+                old = safari.assess(Path(args.compare_with), Path(args.compare_target))
+            else:
+                old = browserext.assess(Path(args.compare_target), staged=Path(args.compare_with).is_file())
             if Path(args.compare_with).is_file():
                 browserext.apply_signature(old, Path(args.compare_with))
             diff = browserext.compare(old["extensions"][0], new)
             args.browser_info["changes"] = diff
             warnings.extend(browserext.change_warnings(diff, browserext.name_and_id(new)))
         alerts, more = browserext.warnings(args.browser_info)
+        if is_safari:
+            s_alerts, s_more = safari.warnings(args.browser_info)
+            alerts, more = s_alerts + alerts, s_more + more
         warnings[:0] = alerts
         warnings.extend(more)
     args.extension_info = None

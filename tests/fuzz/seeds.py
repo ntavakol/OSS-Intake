@@ -143,6 +143,14 @@ def seeds(name: str) -> list[bytes]:
     if name == "crx_archive":
         return [_crx({"manifest.json": json.dumps(_EXT_MANIFEST).encode(), "_locales/en/messages.json": _MESSAGES,
                       "cs.js": b"console.log(1);"})]
+    if name == "safari_plist":
+        import plistlib
+
+        info = {"CFBundleIdentifier": "com.example.app.ext", "CFBundleShortVersionString": "1.0",
+                "NSExtension": {"NSExtensionPointIdentifier": "com.apple.Safari.extension",
+                                "SFSafariWebsiteAccess": {"Level": "Some", "Allowed Domains": ["*.example.com"]},
+                                "SFSafariContentScript": [{"Script": "script.js"}]}}
+        return [plistlib.dumps(info), plistlib.dumps(info, fmt=plistlib.FMT_BINARY)]
     if name == "repo_signature":
         armored = (FIX / "real" / "al2023-repomd.xml.asc").read_bytes()
         return [armored, pgpsig.dearmor(armored)]

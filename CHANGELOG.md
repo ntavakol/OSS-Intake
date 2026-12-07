@@ -5,6 +5,18 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Safari extensions (macOS). `--path` takes a Mac app (its Safari extensions are checked), one extension's `.appex`
+  or a folder of apps, and `--browser safari` checks the apps in `/Applications` (`--browser-extension` takes a
+  bundle identifier). All three kinds are checked: web extensions get the Chrome checks; app extensions have their
+  site access (`SFSafariWebsiteAccess`) graded and their injected scripts read; content blockers are reported as
+  low with their rule count. On macOS, each app's code signature is checked with Apple's `codesign` and `spctl`:
+  who signed it, its team, and what Gatekeeper decides; a signature that does not verify leads the report. The
+  report says that the native code every Safari extension ships is not assessed, and that which extensions are
+  turned on is not read (macOS protects that file). The known-bad list gains an optional `safari_extensions`
+  section, keyed by bundle identifier and team; 0.23.0 and earlier ignore it.
+
 ## [0.23.0] - 2026-12-07
 
 A security release: upgrade from 0.22.0. Amazon Linux 2023 fix dates now rest on the signature AWS publishes for
