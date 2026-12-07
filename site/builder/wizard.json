@@ -1492,7 +1492,7 @@
    "short": "Exploit indexes"
   },
   {
-   "name": "Fix-date records (Debian, Ubuntu, Red Hat, Alpine, Packagist and Go)",
+   "name": "Fix-date records (Debian, Ubuntu, Red Hat, Amazon Linux, Alpine, Packagist and Go)",
    "hosts": [
     "deb.debian.org",
     "salsa.debian.org",
