@@ -195,3 +195,35 @@ def test_long_subpacket_lengths_are_read(private, key, five):
 @pytest.mark.parametrize("area", [b"\xc0", b"\xff\x00\x00", b"\x05\x02\x00", b"\x00"])
 def test_subpackets_cut_short_fail(private, key, area):
     bad(DATA, sign(DATA, private, hashed=area), key, "cut short")
+
+
+# ------------------------------------------------------------------------------------------- the review (7 Dec)
+
+
+def _leading_zero_signature(private) -> bytes:
+    """A signature whose number starts with a zero byte (about 1 in 256), written at the key's full width."""
+    for created in range(1796335634, 1796335634 + 5000):
+        armored = sign(DATA, private, created=created, full_width=True)
+        body = pgpsig._packet(pgpsig.dearmor(armored))
+        if body[-256] == 0:
+            return armored
+    raise AssertionError("no signature starting with a zero byte in 5,000 tries")
+
+
+def test_review_a_full_width_signature_with_a_leading_zero_verifies(private, key):
+    """Review 1: gpg accepts a signature number written at the key's full width with its leading zero byte kept;
+    a signer that writes the raw signature does this for about 1 update in 256, which was refused."""
+    assert pgpsig.verify(DATA, _leading_zero_signature(private), key) == "verified"
+
+
+def test_review_a_full_width_signature_without_a_leading_zero_verifies(private, key):
+    assert pgpsig.verify(DATA, sign(DATA, private, full_width=True), key) == "verified"
+
+
+def test_review_a_signature_number_wider_than_the_key_still_fails(private, key):
+    body = pgpsig._packet(pgpsig.dearmor(sign(DATA, private, full_width=True)))
+    at = 6 + struct.unpack(">H", body[4:6])[0]
+    at += 2 + struct.unpack(">H", body[at:at + 2])[0]
+    sig = body[at + 4:]
+    wider = body[:at + 2] + struct.pack(">H", (len(sig) + 1) * 8) + b"\x00" + sig  # same value, one byte wider
+    bad(DATA, armor(packet(wider)), key, "cannot be read")
