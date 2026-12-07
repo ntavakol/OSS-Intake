@@ -1,0 +1,2 @@
+# Amazon's signed repository metadata: verified byte for byte, so never convert line endings.
+tests/fixtures/real/al2023-repomd.xml* -text

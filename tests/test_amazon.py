@@ -16,11 +16,12 @@ from urllib.parse import urlparse
 
 import pytest
 
-from oss_intake import cli
+from oss_intake import cli, pgpsig
 from oss_intake.enrich import amazon
 from oss_intake.models import Finding
 
 from .conftest import FIX, FakeHttp
+from .pgpsigner import key_of, rsa_key, sign
 
 AL2023_BASE = "https://cdn.amazonlinux.com/al2023/core/guids/b1757122e91c63dc/x86_64"
 AL2_BASE = "https://cdn.amazonlinux.com/2/core/2.0/x86_64/11f6487079809e63"
@@ -50,6 +51,14 @@ def page(adv: str, date: str | None) -> bytes:
     return f"<html><body><h1>{adv}</h1>{body}<p><b>Advisory Updated Date:</b> 2026-01-01</p></body></html>".encode()
 
 
+SIGNER = rsa_key()  # stands in for the Amazon Linux 2023 key (pinned below for every test here)
+
+
+@pytest.fixture(autouse=True)
+def _signer_is_pinned(monkeypatch):
+    monkeypatch.setattr(pgpsig, "AL2023_KEY", key_of(SIGNER))
+
+
 def serve_pages(http: FakeHttp, released: dict | None = None) -> None:
     for adv, date in (RELEASED if released is None else released).items():
         http.files[amazon.page_url(adv)] = page(adv, date)
@@ -57,8 +66,8 @@ def serve_pages(http: FakeHttp, released: dict | None = None) -> None:
 
 def serve(http: FakeHttp, release: str = "2023", xml: bytes | None = None, *, base: str | None = None,
           gz: bytes | None = None, digest: str | None = None, mirror: str | None = None) -> None:
-    """Answers for one release, as the CDN gives them: mirror.list (with a trailing slash), repomd.xml, updateinfo;
-    and the advisory pages."""
+    """Answers for one release, as the CDN gives them: mirror.list (with a trailing slash), repomd.xml (signed, for
+    Amazon Linux 2023), updateinfo; and the advisory pages."""
     serve_pages(http)
     base = base or (AL2023_BASE if release == "2023" else AL2_BASE)
     name = "al2023" if release == "2023" else "al2"
@@ -66,6 +75,8 @@ def serve(http: FakeHttp, release: str = "2023", xml: bytes | None = None, *, ba
     gz = gz if gz is not None else gzip.compress(xml)
     http.files[amazon.MIRROR_LISTS[release]] = (mirror if mirror is not None else base + "/\n").encode()
     http.files[f"{base}/repodata/repomd.xml"] = repomd(gz, digest=digest)
+    if release == "2023":
+        http.files[f"{base}/repodata/repomd.xml.asc"] = sign(http.files[f"{base}/repodata/repomd.xml"], SIGNER)
     http.files[f"{base}/repodata/updateinfo.xml.gz"] = gz
 
 
@@ -445,3 +456,109 @@ def test_the_report_no_longer_says_amazon_linux_is_undated():
 
     note = report.lag_note({"grace_days": 7, "unshipped_days": 30})
     assert "Amazon Linux advisories (ALAS" in note and "Amazon Linux has no dated source" not in note
+
+
+# ------------------------------------------------------------------------------------------- the signature (0.23.0)
+
+
+RSYSLOG = ("rsyslog", "8.2204.0-3.amzn2023.0.2", "CVE-2022-24903")
+
+
+def test_al2023_metadata_is_dated_only_after_its_signature_verifies():
+    http = FakeHttp()
+    serve(http)
+    f = finding(*RSYSLOG)
+    stats = amazon.enrich(http, [f])
+    assert f.fix_published == dt(2023, 3, 22) and "https_only" not in stats
+    asked = [u.rsplit("/", 1)[1] for u in http.calls if "/repodata/" in u]
+    assert asked == ["repomd.xml", "repomd.xml.asc", "updateinfo.xml.gz"]  # the signature before updateinfo
+
+
+def test_al2_publishes_no_signature_and_none_is_asked():
+    http = FakeHttp()
+    serve(http, "2")
+    amazon.enrich(http, [finding("rsyslog", "8.24.0-57.amzn2.2.0.1", "CVE-2022-24903", release="amazon 2 (karoo)")])
+    assert not any(u.endswith(".asc") for u in http.calls)
+
+
+def _no_signature_file(http: FakeHttp, monkeypatch) -> None:
+    real = http.get_bytes
+
+    def get_bytes(url, limit, timeout=None):
+        if url.endswith("/repomd.xml.asc"):
+            http.calls.append(url)
+            return 404, b""
+        return real(url, limit, timeout)
+    monkeypatch.setattr(http, "get_bytes", get_bytes)
+
+
+@pytest.mark.parametrize("kind, words", [
+    ("missing", "repomd.xml.asc answered HTTP 404"),
+    ("changed", "repomd.xml's signature: the signature does not verify"),
+    ("other_key", "repomd.xml's signature: the signature is by key"),
+    ("garbage", "repomd.xml's signature: the signature file"),
+])
+def test_al2023_metadata_without_a_good_signature_dates_nothing(monkeypatch, kind, words):
+    """Fail closed: a missing, failing or foreign signature means no dates from that release, and updateinfo is
+    not even fetched."""
+    http = FakeHttp()
+    serve(http)
+    url = f"{AL2023_BASE}/repodata/repomd.xml"
+    if kind == "missing":
+        del http.files[url + ".asc"]
+        _no_signature_file(http, monkeypatch)
+    elif kind == "changed":
+        http.files[url] = http.files[url].replace(b"<revision>1793753800", b"<revision>1793753801")
+    elif kind == "other_key":
+        http.files[url + ".asc"] = sign(http.files[url], rsa_key())
+    else:
+        http.files[url + ".asc"] = b"<html>Access Denied</html>"
+    f = finding(*RSYSLOG)
+    stats = amazon.enrich(http, [f])
+    assert f.fix_published is None and stats["errors"] == 1
+    assert stats["error"].startswith("Amazon Linux 2023: " + words), stats["error"]
+    assert not any(u.endswith("updateinfo.xml.gz") for u in http.calls)
+
+
+def test_without_the_extra_the_run_says_https_only(monkeypatch, tmp_path, fixtures):
+    monkeypatch.setattr(pgpsig, "_crypto", lambda: None)
+    http = FakeHttp()
+    serve(http)
+    out = tmp_path / "out"
+    code = cli.main(["--image", "amazonlinux:2023", "--out", str(out), "--from-trivy-json", str(trivy_report(tmp_path)),
+                     "--from-grype-json", str(fixtures / "grype.json"), "--release-date", "2026-11-01",
+                     "--no-scorecard", "--as-of", "2026-11-12"], http=http)
+    assert code == cli.EXIT_OK
+    a = json.loads((out / "assessment.json").read_text(encoding="utf-8"))
+    assert a["fix_dates"]["amazon"]["found"] == 1 and a["fix_dates"]["amazon"]["https_only"] == ["Amazon Linux 2023"]
+    assert any("Amazon Linux 2023 repository metadata was protected by HTTPS only" in w and "signatures" in w
+               for w in a["warnings"])
+
+
+def test_without_the_extra_a_changed_file_still_fails(monkeypatch):
+    monkeypatch.setattr(pgpsig, "_crypto", lambda: None)
+    http = FakeHttp()
+    serve(http)
+    url = f"{AL2023_BASE}/repodata/repomd.xml"
+    http.files[url] = http.files[url].replace(b"<revision>1793753800", b"<revision>1793753801")
+    stats = amazon.enrich(http, [finding(*RSYSLOG)])
+    assert stats["errors"] == 1 and "does not verify" in stats["error"]
+
+
+def test_a_signed_repomd_in_another_encoding_is_refused_not_a_crash():
+    """The encoding case of the 12 Nov review, now with a good signature, so the parser is what refuses it."""
+    http = FakeHttp()
+    serve(http)
+    url = f"{AL2023_BASE}/repodata/repomd.xml"
+    http.files[url] = b'<?xml version="1.0" encoding="cp932"?><repomd/>'
+    http.files[url + ".asc"] = sign(http.files[url], SIGNER)
+    stats = amazon.enrich(http, [finding(*RSYSLOG)])
+    assert stats["errors"] == 1 and "repomd.xml" in stats["error"] and "signature" not in stats["error"]
+
+
+def test_an_oversized_repomd_is_refused(monkeypatch):
+    monkeypatch.setattr(amazon, "MAX_REPOMD", 100)
+    http = FakeHttp()
+    serve(http)
+    stats = amazon.enrich(http, [finding(*RSYSLOG)])
+    assert stats["errors"] == 1 and "over the limit" in stats["error"]

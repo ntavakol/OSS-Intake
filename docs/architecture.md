@@ -77,7 +77,7 @@ The numbers match the stage comments in `src/oss_intake/cli.py` and `assessment.
 | Scanners | `scanners/trivy.py`, `scanners/grype.py`, `scanners/osv.py`, `scanners/govulncheck.py` | Run a tool or query OSV, and turn its output into `Finding` objects |
 | Integrity | `integrity.py`, `registry_check.py`, `data/known_bad.json` | Scanner version pins, SHA-256 and cosign checks, known-bad versions; artifact checksums against registries |
 | Model and merge | `models.py`, `merge.py`, `versions.py`, `cvss.py` | The `Finding` dataclass, merge keys, version comparison, CVSS parsing |
-| Enrichment | `enrich/*.py`, `release_age.py`, `decisions.py` | Evidence from public services; package release dates; assessor decisions and OpenVEX |
+| Enrichment | `enrich/*.py`, `pgpsig.py`, `release_age.py`, `decisions.py` | Evidence from public services, and the signature on Amazon Linux 2023 repository metadata; package release dates; assessor decisions and OpenVEX |
 | Health | `health/releases.py`, `health/scorecard.py`, `health/workflows.py` | Project activity, Scorecard, workflow audit |
 | Analysis | `checks.py`, `triage.py`, `conditions.py`, `reachability.py`, `lag.py`, `likelihood.py`, `coverage.py` | Check states, reading order, advisory conditions, Go reachability, release lag, the likelihood heuristic, fix-date coverage |
 | Package lists | `inventory_report.py`, `upgrade.py`, `exec_summary.py` | Per-package rows, upgrade comparison, the executive summary |

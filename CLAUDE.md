@@ -116,7 +116,9 @@ Sigstore signatures) and `.github/workflows/pages.yml`, which publishes `site/` 
 in both `pyproject.toml` and `src/oss_intake/__init__.py` (a test checks they agree, and the guide's verify
 example). The release commit, before tagging, also: regenerates `site/builder/options.json`
 (`python scripts/export_options.py`; pages.yml refuses a tag it does not match), rebuilds the live sample
-(`sh examples/compromised-npm/build.sh`), and updates the pinned version in
+(`sh examples/compromised-npm/build.sh`), refreshes Amazon's signed metadata fixture
+(`python scripts/record_al2023_signature.py`; it exits 1, changing nothing, if the live signature no longer verifies
+with the bundled key, which must then be looked at before releasing), and updates the pinned version in
 `examples/scheduled-rescan/oss-intake-rescan.yml` (a test checks it matches). The `github-pages` environment must
 allow `v*` tags to deploy (repository settings, Environments); a site-only fix is published with a manual run of
 pages.yml for the current release tag. `BACKLOG.md` holds agreed open work;

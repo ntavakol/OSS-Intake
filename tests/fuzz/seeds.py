@@ -11,7 +11,7 @@ import struct
 import zipfile
 from pathlib import Path
 
-from oss_intake import likelihood, zipsign
+from oss_intake import likelihood, pgpsig, zipsign
 
 from .harnesses import _VSIXMANIFEST, CRX_ZIP, PLUGIN_ZIP, SEP, VSIX_MEMBERS, framed
 
@@ -143,6 +143,9 @@ def seeds(name: str) -> list[bytes]:
     if name == "crx_archive":
         return [_crx({"manifest.json": json.dumps(_EXT_MANIFEST).encode(), "_locales/en/messages.json": _MESSAGES,
                       "cs.js": b"console.log(1);"})]
+    if name == "repo_signature":
+        armored = (FIX / "real" / "al2023-repomd.xml.asc").read_bytes()
+        return [armored, pgpsig.dearmor(armored)]
     if name == "crx_signature":
         return [_crx_header(), b"Cr24" + struct.pack("<II", 3, len(_crx_header())) + _crx_header() + CRX_ZIP]
     if name == "ext_manifest":
