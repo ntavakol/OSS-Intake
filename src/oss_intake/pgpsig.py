@@ -5,9 +5,11 @@ OpenPGP v4 signature over the file's exact bytes (RSA, PKCS#1 v1.5 over SHA-256,
 Amazon Linux 2023 key, the one in /etc/pki/rpm-gpg/RPM-GPG-KEY-amazon-linux-2023 (AWS documents its fingerprint under
 "Repository metadata signing in AL2023"; every release from 2023.11.20260406 is signed). Only that shape is accepted:
 one signature packet, version 4, type 0x00, RSA, SHA-256, with its creation time in the hashed area. Anything else
-(another version, algorithm or type, a second packet, an unknown critical subpacket, an issuer that is not the pinned
-key, an expired signature, a checksum or armor that does not match) is refused before any cryptography, so a check
-that could not be made is never reported as verified.
+(another version, algorithm or type, a second packet, an unknown critical subpacket in the signed part, an issuer
+that is not the pinned key, an expired signature, a checksum or armor that does not match) is refused before any
+cryptography, so a check that could not be made is never reported as verified. The unsigned part is not trusted
+for anything: anyone who can change the file can change it, so it cannot cause a refusal either, beyond naming
+another issuer.
 
 The key is pinned as its RSA numbers and creation time; together they give its v4 fingerprint (the SHA-1 of the
 public-key packet), which is compared with the fingerprint AWS publishes before the key is used. The hash follows
@@ -227,7 +229,9 @@ def verify(data: bytes, armored: bytes, key: RsaKey | None = None, now: float | 
         raise BadSignature("the signature packet is cut short")
     left16, bits = rest[:2], struct.unpack(">H", rest[2:4])[0]
     sig = rest[4:]
-    if len(sig) != (bits + 7) // 8 or not sig or sig[0] == 0:
+    # The stated bit count must match the bytes given. A leading zero byte is allowed, as gpg allows it: a signer
+    # that writes the raw signature, at the key's full width, does so for about 1 signature in 256.
+    if not sig or len(sig) != (bits + 7) // 8:
         raise BadSignature("the signature's number cannot be read")
 
     created = [d for t, _, d in hashed if t == 2]
@@ -255,6 +259,8 @@ def verify(data: bytes, armored: bytes, key: RsaKey | None = None, now: float | 
     digest = hashlib.sha256(data + signed + b"\x04\xff" + struct.pack(">I", len(signed))).digest()
     if digest[:2] != left16:
         raise BadSignature("the signature does not verify: the file is not the one that was signed")
+    if len(sig) > (key.n.bit_length() + 7) // 8:
+        raise BadSignature("the signature's number cannot be read: it is wider than the key")
     value = int.from_bytes(sig, "big")
     if value >= key.n:
         raise BadSignature("the signature's number is out of range for the key")

@@ -51,11 +51,13 @@ def packet(body: bytes, old_format: bool = False, tag: int = 2) -> bytes:
 def sign(data: bytes, private, *, version: int = 4, kind: int = 0x00, algo: int = 1, hash_algo: int = 8,
          issuer_fpr: bytes | None = None, hashed: bytes | None = None, extra_hashed: bytes = b"",
          unhashed: bytes | None = None, signed_data: bytes | None = None, old_format: bool = False,
-         checksum: bool = True) -> bytes:
-    """An armored signature over data (or over signed_data, to make one that does not match data)."""
+         checksum: bool = True, created: int = 1796335634, full_width: bool = False) -> bytes:
+    """An armored signature over data (or over signed_data, to make one that does not match data). full_width
+    writes the signature number as the signer's raw output, the key's full width with any leading zero bytes kept
+    and the bit count stated as the key's size, as gpg accepts; otherwise leading zeros are stripped."""
     fpr = issuer_fpr if issuer_fpr is not None else bytes.fromhex(key_of(private).fingerprint)
     if hashed is None:
-        hashed = sub(33, b"\x04" + fpr) + sub(2, struct.pack(">I", 1796335634)) + extra_hashed
+        hashed = sub(33, b"\x04" + fpr) + sub(2, struct.pack(">I", created)) + extra_hashed
     head = bytes([version, kind, algo, hash_algo]) + struct.pack(">H", len(hashed)) + hashed
     message = (data if signed_data is None else signed_data) + head + b"\x04\xff" + struct.pack(">I", len(head))
     digest = hashlib.sha256(message).digest()
@@ -63,5 +65,6 @@ def sign(data: bytes, private, *, version: int = 4, kind: int = 0x00, algo: int 
     value = int.from_bytes(sig, "big")
     unhashed = unhashed if unhashed is not None else sub(16, fpr[-8:])
     body = (head + struct.pack(">H", len(unhashed)) + unhashed + digest[:2]
-            + struct.pack(">H", value.bit_length()) + value.to_bytes((value.bit_length() + 7) // 8, "big"))
+            + (struct.pack(">H", len(sig) * 8) + sig if full_width
+               else struct.pack(">H", value.bit_length()) + value.to_bytes((value.bit_length() + 7) // 8, "big")))
     return armor(packet(body, old_format), checksum)
