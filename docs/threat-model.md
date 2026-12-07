@@ -303,7 +303,7 @@ machine if the extension ever ran.
   not that Open VSX itself was not compromised. Open VSX's own signature (`.sigzip`) is not checked.
 - Bundled code is read for indicators but its dependencies cannot be named, so they are not checked.
 
-## Browser extensions (`--path` with a .crx, an extension or a profile; `--browser`)
+## Browser extensions (`--path` with a .crx, an extension, a profile, or a Safari app or .appex; `--browser`)
 
 **What enters:** a `.crx` file, an unpacked or installed extension's files, or a browser profile's `Extensions`
 folder. A `.crx` and an extension's files are written by whoever published the extension and are treated as
@@ -329,6 +329,9 @@ the honesty of the report (an extension that hides what it asks for, or claims a
 | A `.crx` is changed after it was signed, or claims an ID it does not own, or is not the file the Chrome Web Store served | With the signatures extra, the CRX3 signature is checked as Chromium's crx_verifier does: every proof verifies (RSA PKCS#1 v1.5 or ECDSA over SHA-256, one pass over the file), one is by the key the declared ID comes from, and the Chrome Web Store's proof is recognised by the key hash Chromium pins. A header holding a zip end record is refused, as Chromium refuses it. The header is read by the same small protobuf reader as the JetBrains signature, with limits (1 MB, 16 proofs, 16 KB a key), and is fuzzed (`crx_signature`). ECDSA keys on curves Chromium does not accept, RSA keys with an exponent or size it refuses, and field numbers protobuf refuses all fail, as they do in Chromium. The browser installs a `.crx` under its signer's ID, so that ID is the one reported and looked up in the known-bad list, and a manifest `key` giving another ID is an identity signal (without the extra, both IDs are looked up). A failure leads the report; a key or signature that cannot be read is a failure, never "verified". Without the extra, the header and the developer key's ID are still checked. | `crxsign.check`, `browserext.apply_signature` |
 | The known-bad list is tampered with | It is the same signed list as the known-bad scanner versions: the published copy is used only when cosign verifies it was signed by OSS-Intake's own workflow, and it only adds to the bundled list. A published list whose browser extension entries are malformed is not used at all. | `integrity.refresh_known_bad`, `integrity._valid_known_bad` |
 | A known-bad extension passes `--fail-on malicious` | An extension on the list counts for the gate, as a malicious package does. The bundled list is always there, so the gate is never left unevaluated by it. | `gates.met` |
+| Safari: a hostile `Info.plist` (huge, deeply nested, malformed XML or binary) crashes or slows the run | Read with a 2 MB limit; anything `plistlib` cannot read, including malformed XML (`ExpatError`, found by fuzzing), means "not a Safari extension", never a crash. Fuzzed (`safari_plist`). | `safari.parse_plist` |
+| Safari: an app or `.appex` leads the scanners or the code checks out of the extension (links, a whole app's files) | Bundles found through a link are skipped. Only each extension's `Contents/Resources` is copied, regular files only, no link followed, with the code checks' limits (50,000 files, 400 MB), into a temporary folder the scanners read. | `safari.find`, `safari.stage` |
+| Safari: a changed, unsigned or ad hoc signed app passes unnoticed, or the signature check is subverted | On macOS, Apple's `codesign` and `spctl` are run by absolute path (`/usr/bin`, `/usr/sbin`), with argument lists, never a shell, and a time limit; their output is parsed for fixed fields only. A signature that does not verify is an alert; unsigned, ad hoc and Gatekeeper-rejected apps are warnings. A tool that is missing or hangs gives "not checked", never "verified". | `safari.signature`, `safari.warnings` |
 | The report is used to attack its reader (a name, a description or a pattern with markup) | Every value from a manifest goes through the same escaping as other report values, and is cut to a fixed length. | `report.browser_section`, `report._md_cell`, `report_html` |
 
 **Left open:**
@@ -342,6 +345,9 @@ the honesty of the report (an extension that hides what it asks for, or claims a
   as the report says. Installed extensions have no signature left to check.
 - JavaScript libraries copied in as plain files are not recognised by the scanners, so their known
   vulnerabilities are not reported; the report says so.
+- Safari extensions ship native code (the `.appex`'s executable and its app), which is not assessed: only the
+  extension's resources and `Info.plist` are read. Which Safari extensions are turned on is not read (macOS protects
+  that file). The code signature is checked on macOS only.
 - The known-bad list names only what has been publicly reported; a malicious extension no one has reported, or one
   republished under a new ID, is not on it.
 - Which extensions are turned on is in the profile's `Preferences`, which is not read, so a turned-off extension is

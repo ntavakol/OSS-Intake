@@ -32,7 +32,7 @@ a package that was clean when approved can later turn out vulnerable or compromi
 ## Browser extensions (agreed 23 Nov)
 Scope: oss-intake checks browser extensions statically (what the files ask for and contain). What an extension
 does once running is behaviour analysis, which belongs to Ashprint, a separate project, not to oss-intake.
-- Firefox `.xpi` extensions, then Safari.
+- Firefox `.xpi` extensions.
 - Downloading an extension by its store ID.
 - Store metadata: owner changes, ratings, removal from the store.
 - Lookalike extensions: names and icons that copy a known extension's.

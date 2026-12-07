@@ -399,6 +399,46 @@ update address, author or homepage. `--fail-on permission-drift` fails (exit 3) 
 permission or site pattern added, optional ones included, new content-script sites, or a new update address. A
 store serves only the latest version, so keep the `.crx` or folder you approved to compare later ones with.
 
+#### Safari extensions
+
+```bash
+oss-intake --browser safari --out ./reports                            # the apps in /Applications (macOS)
+oss-intake --browser safari --browser-extension com.example.app.extension --out ./reports   # one, by bundle ID
+oss-intake --path "/Applications/Example.app" --out ./reports          # the Safari extensions in one app
+oss-intake --path ./Example.appex --out ./reports                      # one extension's bundle
+```
+
+A Safari extension is not a file of its own: it is an app extension (`.appex`) inside a Mac app's
+`Contents/PlugIns`, and arrives with the app, from the Mac App Store or as a Developer ID app. Its `Info.plist` says
+which of three kinds it is, and oss-intake checks each:
+
+- **A web extension** has the same WebExtension manifest and scripts as a Chrome extension, in the `.appex`'s
+  `Contents/Resources`, and gets the same checks: permissions and site access graded, manifest and code signals,
+  web hosts, and the packages it ships. `nativeMessaging` is common in Safari (it is how a web extension talks to
+  its app) and is still graded high, with a warning that the native code is not assessed.
+- **An app extension** (the older kind) declares its site access in `Info.plist` (`SFSafariWebsiteAccess`: `Level`
+  `All`, `Some` with an `Allowed Domains` list, or `None`), graded as Chrome's site access is: `All`, and a domain of
+  `*`, are high, listed domains medium. The scripts it injects (`SFSafariContentScript`) and its style sheets get
+  the code checks, and scripts on every site are a signal.
+- **A content blocker** gives Safari a list of rules (trigger and action: block a load, block cookies, hide
+  elements, upgrade to HTTPS) and cannot run code or read pages. It is reported as low, with its rule count.
+
+Every Safari extension also ships native code, its own and its app's, which oss-intake does not assess; the report
+says so. On macOS, each app's code signature is checked with Apple's own tools, run with argument lists and never
+through a shell: `codesign --verify --strict --deep` (the app is unchanged since it was signed), `codesign -dv`
+(who signed it, and the team), and `spctl --assess` (what Gatekeeper decides, and why: Mac App Store, Notarized
+Developer ID or Apple System). A signature that does not verify leads the report; an unsigned or ad hoc signed app,
+and one Gatekeeper rejects, is a warning. On Linux and Windows the signature is not checked, and the report says
+so. An extension's ID is its bundle identifier with its team, as Apple's device management writes it
+(`com.example.app.extension (ABCDE12345)`), and that is what the known-bad list's `safari_extensions` section
+names (0.23.0 and earlier ignore that section).
+
+`--browser safari` reads the apps directly in `/Applications`; for `~/Applications` or another folder, give `--path`
+to it. Which extensions are turned on in Safari is not read: Safari keeps that in a file macOS protects (Full Disk
+Access), so the report lists every Safari extension the apps contain. The scanners and the code checks see only
+each extension's `Contents/Resources`, copied with limits (no links followed), not the whole app. `--compare-with`
+and `--fail-on permission-drift` work as for Chrome, with an older copy of the app or `.appex`.
+
 ```bash
 oss-intake --path ./helper-1.4.0.crx --compare-with ./helper-1.3.2.crx --out ./reports --fail-on permission-drift
 ```

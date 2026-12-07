@@ -166,12 +166,22 @@ def _valid_known_bad(data: object) -> bool:
                 and re.fullmatch(r"[a-p]{32}", e["id"]) is not None and isinstance(e.get("versions"), list)
                 and bool(e["versions"]) and all(isinstance(v, str) and v for v in e["versions"]))
 
-    # browser_extensions is optional, and older versions of oss-intake ignore it: the list stays schema 1.
+    def safari_entry(e: object) -> bool:
+        # A Safari extension by its bundle identifier, with its team when known: "com.example.ext (ABCDE12345)".
+        return (isinstance(e, dict) and text(e, "id", "name", "reference", "note")
+                and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]{0,254}(?: \([A-Z0-9]{10}\))?", e["id"]) is not None
+                and isinstance(e.get("versions"), list)
+                and bool(e["versions"]) and all(isinstance(v, str) and v for v in e["versions"]))
+
+    # browser_extensions and safari_extensions are optional, and older versions of oss-intake ignore them: the list
+    # stays schema 1.
     extensions = data.get("browser_extensions", [])
+    safari = data.get("safari_extensions", [])
     return (isinstance(tools, dict) and all(isinstance(v, list) and all(tool_entry(e) for e in v)
                                             for v in tools.values())
             and isinstance(actions, list) and all(action_entry(a) for a in actions)
-            and isinstance(extensions, list) and all(extension_entry(e) for e in extensions))
+            and isinstance(extensions, list) and all(extension_entry(e) for e in extensions)
+            and isinstance(safari, list) and all(safari_entry(e) for e in safari))
 
 
 def bundled_known_bad_only(why: str) -> dict:
@@ -257,17 +267,17 @@ def load_known_bad() -> dict:
                 data["tools"].setdefault(tool, []).append(e)
     known = {json.dumps(a, sort_keys=True) for a in data["actions"]}
     data["actions"] += [a for a in _published["actions"] if json.dumps(a, sort_keys=True) not in known]
-    listed = {json.dumps(e, sort_keys=True) for e in data.setdefault("browser_extensions", [])}
-    data["browser_extensions"] += [e for e in _published.get("browser_extensions", [])
-                                   if json.dumps(e, sort_keys=True) not in listed]
+    for section in ("browser_extensions", "safari_extensions"):
+        listed = {json.dumps(e, sort_keys=True) for e in data.setdefault(section, [])}
+        data[section] += [e for e in _published.get(section, []) if json.dumps(e, sort_keys=True) not in listed]
     data["updated"] = max(data["updated"], _published["updated"])
     return data
 
 
-def known_bad_extension(ext_id: str, version: str) -> dict | None:
+def known_bad_extension(ext_id: str, version: str, section: str = "browser_extensions") -> dict | None:
     """The known_bad.json entry for this version of a browser extension (by its ID; "*" lists every version), or
-    None."""
-    for entry in load_known_bad().get("browser_extensions", []):
+    None. section: browser_extensions (Chromium IDs) or safari_extensions (bundle identifier and team)."""
+    for entry in load_known_bad().get(section, []):
         if entry["id"] == ext_id and ("*" in entry["versions"] or version in entry["versions"]):
             return entry
     return None

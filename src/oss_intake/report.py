@@ -319,6 +319,8 @@ def browser_section(a: dict) -> tuple[str, list] | None:
         return None
     exts = info["extensions"]
     kb = info.get("known_bad_list") or {}
+    if info.get("family") == "safari":
+        return _safari_section(info, exts, kb)
     where = f" in {info['browser']}'s default profile" if info.get("browser") else ""
     blocks: list = [("p", f"{len(exts)} browser extension{'s' if len(exts) != 1 else ''}{where} (Chromium: Chrome, "
                           "Edge, Brave). These checks are static: what each manifest asks for and how the extension "
@@ -372,15 +374,81 @@ def browser_section(a: dict) -> tuple[str, list] | None:
         blocks.append(("p", "High and medium permissions, and any oss-intake does not grade. An optional permission "
                             "is asked for only when the extension needs it, and the user is asked first."))
         blocks.append(("table", ["Extension", "Permission", "Kind", "Grade", "What it allows"], perms[:1000]))
-    def seen(s: dict) -> str:
-        if "seen" not in s:
-            return s["file"] + (f":{s['line']}" if s["line"] else "") + (f" ({s['detail']})" if s["detail"] else "")
-        places = "; ".join(f"{x['file']}{':' + str(x['line']) if x['line'] else ''} ({x['detail']})"
-                           for x in s["seen"][:3])
-        more = len(s["seen"]) - 3
-        return places + (f"; and {more}{' or more' if s.get('capped') else ''} more" if more > 0 else "")
+    blocks += _signal_blocks(exts) + _change_blocks(info.get("changes") or {}) + _unmatched_blocks(info)
+    return f"Browser extensions ({len(exts)})", blocks
 
-    sigs = [[e["name"] or e["folder"], s["title"], s["tier"], seen(s)] for e in exts for s in e["signals"]]
+
+def _seen(s: dict) -> str:
+    if "seen" not in s:
+        return s["file"] + (f":{s['line']}" if s["line"] else "") + (f" ({s['detail']})" if s["detail"] else "")
+    places = "; ".join(f"{x['file']}{':' + str(x['line']) if x['line'] else ''} ({x['detail']})"
+                       for x in s["seen"][:3])
+    more = len(s["seen"]) - 3
+    return places + (f"; and {more}{' or more' if s.get('capped') else ''} more" if more > 0 else "")
+
+
+def _safari_section(info: dict, exts: list, kb: dict) -> tuple[str, list]:
+    """Safari extensions: kind, signature (who signed the app, and Gatekeeper's verdict), site access, and the
+    same permission, signal and host tables as for Chromium."""
+    blocks: list = [("p", f"{len(exts)} Safari extension{'s' if len(exts) != 1 else ''}. A Safari extension is part of "
+                          "a Mac app: a web extension (the same manifest as Chrome's), an app extension (its site "
+                          "access and injected scripts in its Info.plist), or a content blocker (rules Safari applies; "
+                          "it cannot run code or read pages). These checks are static, of the files. Every Safari "
+                          "extension also ships native code, its own and its app's, which was not assessed. Which "
+                          "extensions are turned on in Safari was not read (macOS protects that file)."),
+                    ("p", f"Known-bad list: {kb.get('entries', 0)} Safari extension entr"
+                          f"{'y' if kb.get('entries') == 1 else 'ies'} (list of {kb.get('updated') or 'unknown date'})"
+                          ".")]
+    rows = []
+    for e in exts[:500]:
+        f = e.get("findings") or {}
+        s = e["safari"]
+        hit = e.get("known_bad")
+        if e.get("unreadable"):
+            access = "not checked: manifest.json could not be read"
+        elif s["kind"] == "content-blocker":
+            r = s["rules"] or {}
+            access = f"none ({r.get('rules', 0):,} rules: {', '.join(r.get('actions') or []) or 'none'})"
+        else:
+            counts = {t: sum(1 for x in e["permissions"] if x["tier"] == t and not x["optional"]) for t in
+                      ("high", "medium")}
+            access = (f"{counts['high']} high, {counts['medium']} medium" if counts["high"] or counts["medium"]
+                      else "none high or medium")
+            if s["kind"] == "app":
+                access += f" (site access: {s['site_access']})"
+        rows.append([e["name"] or e["folder"], e["id"] or "none", e["version"], s["kind_label"],
+                     f"LISTED: {hit['note']}" if hit else "not listed", access, e["update_source"],
+                     str(f.get("total", 0)) + (f" ({f['critical']} critical, {f['high']} high)"
+                                               if f.get("critical") or f.get("high") else "")])
+    blocks.append(("table", ["Extension", "ID", "Version", "Kind", "Known-bad list", "Permissions asked for",
+                             "Signed as", "Findings"], rows))
+    sigs, seen_apps = [], set()
+    for e in exts:
+        s = e["safari"]
+        holder = s["app"] or e["folder"]
+        if holder in seen_apps:
+            continue
+        seen_apps.add(holder)
+        sig = s["signature"]
+        words = {"verified": "verified", "failed": "DOES NOT VERIFY", "unsigned": "UNSIGNED", "adhoc": "ad hoc",
+                 "not_checked": "not checked"}[sig["status"]]
+        sigs.append([holder, words, sig["signed_by"] or "", sig["team"] or "", (
+            f"{sig['gatekeeper']}" + (f" ({sig['source']})" if sig["source"] else "")) if sig["gatekeeper"] else
+            ("not assessed (an .appex on its own)" if sig["status"] != "not_checked" else ""), sig["detail"]])
+    blocks.append(("p", "Code signatures, checked with Apple's codesign and spctl (macOS only): whether each app is "
+                        "unchanged since it was signed, who signed it, and what Gatekeeper decides."))
+    blocks.append(("table", ["App", "Signature", "Signed by", "Team", "Gatekeeper", "Detail"], sigs[:500]))
+    perms = [[e["name"] or e["folder"], p["name"], "site access" if p["kind"] == "site" else "permission", p["tier"],
+              p["why"]] for e in exts for p in e["permissions"] if p["tier"] in ("high", "medium", "not graded")]
+    if perms:
+        blocks.append(("table", ["Extension", "Permission", "Kind", "Grade", "What it allows"], perms[:1000]))
+    blocks += _signal_blocks(exts) + _change_blocks(info.get("changes") or {}) + _unmatched_blocks(info)
+    return f"Browser extensions ({len(exts)})", blocks
+
+
+def _signal_blocks(exts: list) -> list:
+    blocks: list = []
+    sigs = [[e["name"] or e["folder"], s["title"], s["tier"], _seen(s)] for e in exts for s in e["signals"]]
     if sigs:
         blocks.append(("p", "Signals in the manifest and in the code. The code signals are heuristics, patterns in "
                             "text: a reason to read the code, not a verdict, and a determined author can avoid "
@@ -402,7 +470,12 @@ def browser_section(a: dict) -> tuple[str, list] | None:
         blocks.append(("p", "Web hosts named in each file (standards namespaces such as www.w3.org left out). Naming "
                             "a host is not the same as contacting it."))
         blocks.append(("table", ["Extension", "File", "Hosts"], hosts[:1000]))
-    ch = info.get("changes")
+    return blocks
+
+
+def _change_blocks(ch: dict) -> list:
+    """What an update changed (--compare-with)."""
+    blocks: list = []
     if ch:
         def listed(xs: list, n: int = 10) -> str:
             return (", ".join(str(x) for x in xs[:n]) + (f" and {len(xs) - n} more" if len(xs) > n else "")) or "none"
@@ -424,10 +497,14 @@ def browser_section(a: dict) -> tuple[str, list] | None:
                             + (" It asks for more than the older version (permission drift)." if ch["drift"]
                                else "")))
         blocks.append(("table", ["Change", "Detail"], crows))
+    return blocks
+
+
+def _unmatched_blocks(info: dict) -> list:
     if info.get("unmatched"):
-        blocks.append(("p", f"{info['unmatched']} finding(s) could not be tied to one extension; findings.csv has "
-                            "them all."))
-    return f"Browser extensions ({len(exts)})", blocks
+        return [("p", f"{info['unmatched']} finding(s) could not be tied to one extension; findings.csv has them "
+                      "all.")]
+    return []
 
 
 def extensions_section(a: dict) -> tuple[str, list] | None:
