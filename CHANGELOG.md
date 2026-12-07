@@ -5,6 +5,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-07
+
+A security release: upgrade from 0.22.0. Amazon Linux 2023 fix dates now rest on the signature AWS publishes for
+its repository metadata, not on HTTPS alone. One thing to know: without the `signatures` extra, a run that dates
+Amazon Linux 2023 fixes now warns that the metadata was protected by HTTPS only.
+
 ### Security
 
 - Amazon Linux 2023 fix dates: the signature AWS publishes for the repository metadata (`repodata/repomd.xml.asc`)
