@@ -5,6 +5,15 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+
+- Amazon Linux 2023 fix dates: the signature AWS publishes for the repository metadata (`repodata/repomd.xml.asc`)
+  is checked before the SHA-256 it gives for the advisories is trusted, as dnf does with `repo_gpgcheck` on. The
+  Amazon Linux 2023 key is bundled and pinned by the fingerprint AWS publishes, and the check is done in Python, so
+  `gpg` is not needed. A signature that is missing or does not verify leaves Amazon Linux 2023 fixes undated, with a
+  warning. It needs the `signatures` extra; without it the run warns that the metadata was protected by HTTPS only.
+  Amazon Linux 2 publishes no signature and is unchanged.
+
 ### Changed
 
 - The command builder names Amazon Linux among the fix-date record sources it says a scan contacts; the hosts
