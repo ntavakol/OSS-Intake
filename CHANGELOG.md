@@ -5,6 +5,13 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-08
+
+Firefox and Safari extensions join Chrome, Edge and Brave. For Firefox, Mozilla's signature on each `.xpi` is
+checked as Firefox checks it; on macOS, each Safari extension's app has its code signature checked with Apple's
+tools. Reviewed independently before release. Also fixed: a browser profile that could not be read (on macOS,
+without Full Disk Access) no longer passes as clean.
+
 ### Fixed
 
 - A folder oss-intake cannot read (on macOS, a browser profile without Full Disk Access) was reported as holding
