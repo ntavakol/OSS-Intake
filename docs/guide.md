@@ -430,6 +430,20 @@ whether each extension is turned on, and warns when Firefox records one as not s
 installs only extensions Mozilla signed). Nothing else in the profile is opened. Firefox's own built-in add-ons are
 listed in `extensions.json` but have no `.xpi` in the profile and are left out.
 
+Each `.xpi`'s signature is checked as Firefox checks it before installing one, with the `signatures` extra:
+every file is listed in the signed manifest with the right hash (none added, changed or missing); the PKCS#7
+signature (`META-INF/mozilla.rsa`) verifies; a COSE signature (`cose.sig`), when there is one, verifies too, every
+signature in it (ES256, ES384 or ES512; Firefox refuses PS256); each signer's certificate chains to Mozilla's add-on
+root, which is bundled and pinned (`root-ca-production-amo`, from Firefox's source; certificate expiry is ignored,
+as Firefox ignores it); and the signer's name is the add-on's ID. The signer's unit says what kind of signing it
+was, as Firefox reads it: signed by Mozilla, preliminarily reviewed, a system add-on, or signed with Mozilla's own
+extensions certificate. A file that fails leads the report; an unsigned one is a warning (release Firefox does not
+install it). An extension without an ID in its manifest takes the one its certificate names, as Firefox does.
+Without the extra, everything but the signatures themselves is checked (the file hashes and the ID in the
+certificate), and the report says the signatures were not. An unpacked folder has no signature to check. The
+check was compared with Firefox on Firefox's own signed test files, including ones signed by Mozilla's production
+service: `scripts/compare_xpi_signatures.py` repeats the comparison against a Firefox checkout.
+
 A folder oss-intake cannot read is an error, never an empty result. On macOS, reading another app's data, such as a
 browser's profile, needs permission: if the report says a folder "could not be read: permission denied", allow your
 terminal in System Settings > Privacy & Security > Full Disk Access, and restart it.

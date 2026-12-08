@@ -83,6 +83,44 @@ _EXT_CODE = (b"eval(x); setTimeout('go()', 1); importScripts('https://cdn.exampl
              + b"'; fetch('https://api.example.com/v1');\n")
 
 
+def _der(tag: int, content: bytes) -> bytes:
+    n = len(content)
+    return bytes([tag, n]) if n < 0x80 else bytes([tag, 0x82]) + n.to_bytes(2, "big") if n > 0xFF \
+        else bytes([tag, 0x81, n])
+
+
+def _tlvs(tag: int, content: bytes) -> bytes:
+    return _der(tag, content) + content
+
+
+def _pkcs7_seed() -> bytes:
+    """A PKCS#7 SignedData with one placeholder certificate (a name with CN and OU) and one signer with signed
+    attributes: every reader in parse_pkcs7, cert_fields and signed_attributes is reached; no signature verifies."""
+    oid = lambda h: _tlvs(0x06, bytes.fromhex(h))  # noqa: E731
+    name = _tlvs(0x30, _tlvs(0x31, _tlvs(0x30, oid("550403") + _tlvs(0x0C, b"notes@example.com")))
+                 + _tlvs(0x31, _tlvs(0x30, oid("55040b") + _tlvs(0x0C, b"Production"))))
+    tbs = _tlvs(0x30, _tlvs(0xA0, _tlvs(0x02, b"\x02")) + _tlvs(0x02, b"\x01") + _tlvs(0x30, oid("2a864886f70d01010b"))
+                + name + _tlvs(0x30, b"") + name + _tlvs(0x30, b""))
+    cert = _tlvs(0x30, tbs + _tlvs(0x30, oid("2a864886f70d01010b")) + _tlvs(0x03, b"\x00"))
+    attrs = (_tlvs(0x30, oid("2a864886f70d010903") + _tlvs(0x31, oid("2a864886f70d010701")))
+             + _tlvs(0x30, oid("2a864886f70d010904") + _tlvs(0x31, _tlvs(0x04, b"\x00" * 20))))
+    sha1 = _tlvs(0x30, oid("2b0e03021a"))
+    signer = _tlvs(0x30, _tlvs(0x02, b"\x01") + _tlvs(0x30, name + _tlvs(0x02, b"\x01")) + sha1 + _tlvs(0xA0, attrs)
+                   + _tlvs(0x30, oid("2a864886f70d010105")) + _tlvs(0x04, b"signature"))
+    signed = _tlvs(0x30, _tlvs(0x02, b"\x01") + _tlvs(0x31, sha1) + _tlvs(0x30, oid("2a864886f70d010701"))
+                   + _tlvs(0xA0, cert) + _tlvs(0x31, signer))
+    return _tlvs(0x30, oid("2a864886f70d010702") + _tlvs(0xA0, signed))
+
+
+def _cose_seed() -> bytes:
+    """A tagged COSE_Sign as Firefox reads it: body header {4: [intermediate]}, one ES256 signature."""
+    body = bytes([0xA1, 0x04, 0x81, 0x44]) + b"cert"
+    sign_header = bytes([0xA2, 0x01, 0x26, 0x04, 0x42]) + b"ee"
+    return (bytes([0xD8, 0x62, 0x84, 0x40 | len(body)]) + body
+            + bytes([0xA0, 0xF6, 0x81, 0x83, 0x40 | len(sign_header)]) + sign_header
+            + bytes([0xA0, 0x58, 0x40]) + b"\x00" * 64)
+
+
 def _crx_header() -> bytes:
     """A CRX3 header whose developer key gives its ID, with placeholder key and signature bytes: it reads, the ID
     matches, and the check stops at loading the key."""
@@ -143,6 +181,11 @@ def seeds(name: str) -> list[bytes]:
     if name == "crx_archive":
         return [_crx({"manifest.json": json.dumps(_EXT_MANIFEST).encode(), "_locales/en/messages.json": _MESSAGES,
                       "cs.js": b"console.log(1);"})]
+    if name == "xpi_signature":
+        return [_pkcs7_seed(), _cose_seed(), b"Manifest-Version: 1.0\n\nName: bg.js\nDigest-Algorithms: SHA1 SHA256\n"
+                b"SHA1-Digest: " + base64.b64encode(b"\x00" * 20) + b"\nSHA256-Digest: "
+                + base64.b64encode(b"\x00" * 32) + b"\n\n",
+                b"Signature-Version: 1.0\nSHA1-Digest-Manifest: " + base64.b64encode(b"\x00" * 20) + b"\n\n"]
     if name == "firefox_profile":
         ini = (b"[General]\nStartWithLastProfile=1\n\n[Profile0]\nIsRelative=1\nPath=Profiles/a.default-release\n\n"
                b"[Install2656FF1E876E9973]\nDefault=Profiles/a.default-release\nLocked=1\n\n[Profile1]\nIsRelative=1\n"

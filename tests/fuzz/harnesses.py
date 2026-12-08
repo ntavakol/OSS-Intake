@@ -35,6 +35,7 @@ from oss_intake import (
     safari,
     sbom,
     vscode,
+    xpisign,
     zipsign,
 )
 
@@ -245,6 +246,24 @@ def repo_signature(data: bytes) -> None:
             pgpsig.verify(AL2023_REPOMD, armored)
 
 
+def xpi_signature(data: bytes) -> None:
+    """The readers behind a .xpi's signature (xpisign): the bytes as mozilla.rsa (DER PKCS#7 and the certificates in
+    it), as cose.sig (CBOR COSE_Sign) and as manifest.mf and mozilla.sf. Each may refuse with xpisign.Bad; nothing
+    else may escape."""
+    for read in (xpisign.parse_pkcs7, xpisign.parse_cose, xpisign.cert_fields, xpisign.cbor_decode,
+                 lambda d: xpisign.parse_mf(d, "sha256"), lambda d: xpisign.parse_sf(d, "sha1")):
+        with contextlib.suppress(xpisign.Bad):
+            got = read(data)
+            if isinstance(got, dict) and "signers" in got:
+                for s in got["signers"]:
+                    if s["attrs"] is not None:
+                        with contextlib.suppress(xpisign.Bad):
+                            xpisign.signed_attributes(s["attrs"])
+                for c in got["certs"]:
+                    with contextlib.suppress(xpisign.Bad):
+                        xpisign.cert_fields(c)
+
+
 def firefox_profile(data: bytes) -> None:
     """A Firefox profile's own files: profiles.ini (which profile is the default) and extensions.json (the four
     fields read). Each may refuse with InputError or read as nothing; neither may crash the run."""
@@ -355,7 +374,7 @@ TARGETS = {f.__name__: f for f in (sbom_file, inventory_csv, decisions_file, ren
                                    scanner_report_run, osv_advisory, vsix_archive, vsix_files, checksums,
                                    likelihood_config, govulncheck_output, service_data, plugin_signature,
                                    crx_archive, ext_manifest, crx_signature, repo_signature, safari_plist,
-                                   firefox_profile)}
+                                   firefox_profile, xpi_signature)}
 
 
 def run(name: str):

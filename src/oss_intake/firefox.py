@@ -277,6 +277,7 @@ def analyse(folder: Path, rel: str, budget: list[int], file_id: str = "", state:
     gid = raw_id.strip() if isinstance(raw_id, str) and GECKO_ID_RE.match(raw_id.strip()) else ""
     update = raw_update.strip() if isinstance(raw_update, str) else ""
     e["id"] = (gid.strip() if gid else "") or file_id
+    e["gecko_id"] = gid.strip() if gid else ""
     e["id_from_key"] = ""
     if not e.get("unreadable"):
         signals = [s for s in e["signals"] if s["id"] != "mv2"]  # Firefox still runs Manifest V2
@@ -300,7 +301,7 @@ def analyse(folder: Path, rel: str, budget: list[int], file_id: str = "", state:
 def assess(path: Path, staged: Path | None, browser: str | None = None) -> dict:
     """Every Firefox extension in path: .xpi files read from their unpacked copies under staged, unpacked folders
     where they are; each with its state from the profile's extensions.json when there is one."""
-    from . import integrity
+    from . import integrity, xpisign
 
     items = find(path)
     state = read_state(profile_of(path if path.is_dir() else path.parent))
@@ -319,8 +320,14 @@ def assess(path: Path, staged: Path | None, browser: str | None = None) -> dict:
                 rel = item.name
             file_id = item.name if GECKO_ID_RE.match(item.name) and item != path else ""
         e = analyse(folder, rel, budget, file_id)
+        sig = None
+        if item.is_file():  # Mozilla's signature, as Firefox checks it before installing; unpacked folders have none
+            sig = xpisign.check_or_error(item, e.get("gecko_id", ""))
+            if not e["id"] and sig["id"]:  # no ID in the manifest: Firefox takes the one the certificate names
+                e["id"] = sig["id"]
         if state is not None:
             e["firefox"] = analyse_state(state.get(e["id"]))
+        e["firefox"]["signature"] = sig
         e["known_bad"] = integrity.known_bad_extension(e["id"], e["version"], "firefox_extensions") if e["id"] \
             else None
         found.append(e)
@@ -341,6 +348,14 @@ def warnings(info: dict) -> tuple[list[str], list[str]]:
     alerts: list[str] = []
     other: list[str] = []
     for e in info["extensions"]:
+        sig = (e.get("firefox") or {}).get("signature")
+        if sig and sig["status"] == "failed":
+            alerts.append(f"MOZILLA SIGNATURE DOES NOT VERIFY: {browserext.label(e)}: {sig['detail']}. Firefox would "
+                          "not install it; find out where this copy came from")
+        elif sig and sig["status"] == "unsigned":
+            other.append(f"{browserext.label(e)}: {sig['detail']}")
+        elif sig and sig["status"] == "not_checked":
+            other.append(f"The Mozilla signature of {browserext.label(e)} was not fully checked: {sig['detail']}")
         st = (e.get("firefox") or {}).get("state")
         if not st:
             continue
