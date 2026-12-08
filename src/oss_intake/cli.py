@@ -17,6 +17,7 @@ from . import (
     assessment,
     browserext,
     decisions,
+    firefox,
     inputs,
     integrity,
     jetbrains,
@@ -190,6 +191,9 @@ def _browser_path(args: argparse.Namespace) -> None:
     if args.browser == "safari":
         _safari_path(args)
         return
+    if args.browser == "firefox":
+        _firefox_path(args)
+        return
     if args.browser_extension and not browserext.ID_RE.match(args.browser_extension):
         raise UsageError(f"--browser-extension {args.browser_extension}: an extension ID is 32 letters a to p, as "
                          "shown on the browser's extensions page")
@@ -209,6 +213,28 @@ def _browser_path(args: argparse.Namespace) -> None:
             raise UsageError(f"--browser-extension {args.browser_extension} is not installed in {name}'s default "
                              "profile")
     args.path = str(folder)
+
+
+def _firefox_path(args: argparse.Namespace) -> None:
+    """--browser firefox: the default profile (profiles.ini's Install section, else Default=1), or with
+    --browser-extension that profile's <ID>.xpi."""
+    if args.browser_extension and not firefox.GECKO_ID_RE.match(args.browser_extension):
+        raise UsageError(f"--browser-extension {args.browser_extension}: a Firefox add-on ID is name@domain or a "
+                         "GUID in braces, as about:support lists it")
+    try:
+        profile = firefox.default_profile(firefox.profiles_root())
+    except inputs.InputError as exc:
+        raise UsageError(f"--browser firefox: {exc}") from None
+    if not profile.is_dir():
+        raise UsageError(f"--browser firefox: the default profile {assessment.shown_path(profile)} is not there")
+    if args.browser_extension:
+        hits = [x for x in firefox.find(profile) if (x.stem if x.is_file() else x.name) == args.browser_extension]
+        if not hits:
+            raise UsageError(f"--browser-extension {args.browser_extension} is not installed in Firefox's default "
+                             "profile")
+        args.path = str(hits[0])
+        return
+    args.path = str(profile)
 
 
 def _safari_path(args: argparse.Namespace) -> None:
@@ -258,6 +284,8 @@ def _cmd_scan(args: argparse.Namespace, http: Http | None = None) -> int:
         args.path = str(p)
         args.path_kind = inputs.classify(p)
         if args.browser and args.path_kind != "browser":
+            if args.browser == "firefox":
+                raise UsageError("--browser firefox: no extensions are installed in Firefox's default profile")
             if args.browser == "safari":
                 raise UsageError(f"--browser safari: no app in {safari.APPLICATIONS} contains a Safari extension")
             raise UsageError(f"--browser {args.browser}: no extensions are installed in "
@@ -266,7 +294,8 @@ def _cmd_scan(args: argparse.Namespace, http: Http | None = None) -> int:
     if args.compare_with:
         old = Path(args.compare_with).expanduser()
         if args.path_kind == "browser":
-            single = safari.is_single if safari.is_input(Path(args.path)) else browserext.is_single
+            single = safari.is_single if safari.is_input(Path(args.path)) else \
+                firefox.is_single if firefox.is_input(Path(args.path)) else browserext.is_single
             if not single(Path(args.path)):
                 raise UsageError("--compare-with needs --path to one browser extension (a .crx or its folder), not "
                                  "a profile or a folder of extensions (for Safari: one .appex, or an app holding one)")
@@ -535,27 +564,32 @@ def _plan_and_scan(args, chosen, out, http, warnings, formats, as_of, release_ov
     args.browser_info = None
     if args.path_kind == "browser":
         is_safari = safari.is_input(Path(args.path))
+        is_firefox = not is_safari and firefox.is_input(Path(args.path))
         if is_safari:  # Info.plist and signature read where the extensions are; resources from the staged copy
             args.browser_info = safari.assess(Path(args.path), Path(args.scan_target), browser=args.browser)
+        elif is_firefox:  # .xpi files read from their unpacked copies; state from the profile's extensions.json
+            args.browser_info = firefox.assess(Path(args.path), Path(args.scan_target), browser=args.browser)
         else:
             args.browser_info = browserext.assess(Path(args.scan_target), staged=Path(args.path).is_file(),
                                                   browser=args.browser)
-        if Path(args.path).is_file():  # a .crx: its CRX3 signature, and the ID its developer's key gives
+        if Path(args.path).is_file() and not is_firefox:  # a .crx: its CRX3 signature, and its signer's ID
             browserext.apply_signature(args.browser_info, Path(args.path))
         if args.compare_with:
             new = args.browser_info["extensions"][0]
             if is_safari:
                 old = safari.assess(Path(args.compare_with), Path(args.compare_target))
+            elif is_firefox:
+                old = firefox.assess(Path(args.compare_with), Path(args.compare_target))
             else:
                 old = browserext.assess(Path(args.compare_target), staged=Path(args.compare_with).is_file())
-            if Path(args.compare_with).is_file():
+            if Path(args.compare_with).is_file() and not is_firefox:
                 browserext.apply_signature(old, Path(args.compare_with))
             diff = browserext.compare(old["extensions"][0], new)
             args.browser_info["changes"] = diff
             warnings.extend(browserext.change_warnings(diff, browserext.name_and_id(new)))
         alerts, more = browserext.warnings(args.browser_info)
-        if is_safari:
-            s_alerts, s_more = safari.warnings(args.browser_info)
+        if is_safari or is_firefox:
+            s_alerts, s_more = (safari if is_safari else firefox).warnings(args.browser_info)
             alerts, more = s_alerts + alerts, s_more + more
         warnings[:0] = alerts
         warnings.extend(more)

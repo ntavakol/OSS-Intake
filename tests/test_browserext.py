@@ -998,3 +998,35 @@ def test_review_remote_scripts_in_other_script_directives():
         found = signals({**MV3, "manifest_version": 2,
                          "content_security_policy": f"script-src 'self'; {directive} https://cdn.example.net"})
         assert "csp-remote" in found, directive
+
+
+# ------------------------------------------------------------------------------------------- blocked folders (8 Dec)
+
+
+def _blocked(monkeypatch, folder: Path) -> None:
+    """Reading folder's entries is refused, as macOS refuses another app's data without Full Disk Access."""
+    real = Path.iterdir
+
+    def iterdir(self):
+        if self == folder:
+            raise PermissionError(1, "Operation not permitted", str(self))
+        return real(self)
+    monkeypatch.setattr(Path, "iterdir", iterdir)
+
+
+def test_a_profile_that_cannot_be_read_is_not_reported_as_empty(tmp_path, monkeypatch, capsys):
+    """Found on a Mac (8 Dec): macOS refused to list Chrome's Extensions folder, and oss-intake said no extensions
+    were installed. A folder it cannot read must say so, not look empty."""
+    prof = profile(tmp_path, {ID_A: MV3})
+    monkeypatch.setattr(browserext, "profile_dir", lambda name: prof)
+    _blocked(monkeypatch, prof / "Extensions")
+    assert run(tmp_path, "--browser", "chrome") == cli.EXIT_USAGE
+    err = capsys.readouterr().err
+    assert "could not be read: permission denied" in err and "no extensions are installed" not in err
+
+
+def test_a_path_that_cannot_be_read_says_so(tmp_path, monkeypatch, capsys):
+    prof = profile(tmp_path, {ID_A: MV3})
+    _blocked(monkeypatch, prof / "Extensions")
+    assert run(tmp_path, "--path", str(prof)) == cli.EXIT_USAGE
+    assert "could not be read: permission denied" in capsys.readouterr().err

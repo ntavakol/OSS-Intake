@@ -322,9 +322,13 @@ def browser_section(a: dict) -> tuple[str, list] | None:
     if info.get("family") == "safari":
         return _safari_section(info, exts, kb)
     where = f" in {info['browser']}'s default profile" if info.get("browser") else ""
-    blocks: list = [("p", f"{len(exts)} browser extension{'s' if len(exts) != 1 else ''}{where} (Chromium: Chrome, "
-                          "Edge, Brave). These checks are static: what each manifest asks for and how the extension "
-                          "is set up. Nothing in them was run, and what they do once running is not assessed. "
+    ff = info.get("family") == "firefox"
+    family = ("Firefox. Firefox still runs Manifest V2, so V2 is not flagged. Which are turned on comes from the "
+              "profile's extensions.json" + ("" if info.get("state_read") else ", which was not there to read") if ff
+              else "Chromium: Chrome, Edge, Brave")
+    blocks: list = [("p", f"{len(exts)} browser extension{'s' if len(exts) != 1 else ''}{where} ({family}). These "
+                          "checks are static: what each manifest asks for and how the extension is set up. "
+                          "Nothing in them was run, and what they do once running is not assessed. "
                           "Permissions are graded high, medium or low by what they let an extension do; a high "
                           "grade is a reason to look, not a verdict."),
                     ("p", f"Known-bad list: {kb.get('entries', 0)} browser extension entr"
@@ -337,11 +341,12 @@ def browser_section(a: dict) -> tuple[str, list] | None:
         f = e.get("findings") or {}
         if e.get("unreadable"):
             rows.append([e["folder"], e["id"] or "", "", "", "not checked: manifest.json could not be read", "", "",
-                         ""])
+                         ""] + ([""] if ff else []))
             continue
         hit = e.get("known_bad")
         counts = {t: sum(1 for x in e["permissions"] if x["tier"] == t and not x["optional"]) for t in
                   ("high", "medium")}
+        on = (e.get("firefox") or {}).get("turned_on")
         rows.append([e["name"] or e["folder"], e["id"] or "none (unpacked)", e["version"],
                      f"V{e['manifest_version']}",
                      f"LISTED: {hit['note']}" if hit else "not listed",
@@ -349,9 +354,10 @@ def browser_section(a: dict) -> tuple[str, list] | None:
                       if counts["high"] or counts["medium"] else "none high or medium"),
                      e["update_source"],
                      str(f.get("total", 0)) + (f" ({f['critical']} critical, {f['high']} high)"
-                                               if f.get("critical") or f.get("high") else "")])
+                                               if f.get("critical") or f.get("high") else "")]
+                    + (["yes" if on is True else "no" if on is False else "not recorded"] if ff else []))
     blocks.append(("table", ["Extension", "ID", "Version", "Manifest", "Known-bad list", "Permissions asked for",
-                             "Updates from", "Findings"], rows))
+                             "Updates from", "Findings"] + (["Turned on"] if ff else []), rows))
     shipped = [e["name"] or e["folder"] for e in exts
                if e.get("node_modules") and (e.get("findings") or {}).get("total")]
     if shipped:

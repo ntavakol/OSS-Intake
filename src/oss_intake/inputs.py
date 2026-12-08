@@ -62,14 +62,36 @@ class InputError(Exception):
     pass
 
 
+class Blocked(InputError):
+    """A folder that is there but cannot be read: on macOS, the privacy protection on other apps' data. Never to be
+    taken for an empty folder."""
+
+
+def blocked_message(what: str, path: Path) -> str:
+    import sys
+
+    hint = (" On macOS, allow your terminal (or the program running oss-intake) to read other apps' data: System "
+            "Settings > Privacy & Security > Full Disk Access, then restart it.") if sys.platform == "darwin" else ""
+    return f"{what} ({path}) could not be read: permission denied.{hint}"
+
+
 def classify(path: Path) -> str:
     """Kind of input path: "sbom", "vscode" (a .vsix, an installed VS Code extension or a folder of them),
     "jetbrains" (a JetBrains plugin file, one installed plugin or an IDE's plugins folder), "browser" (a .crx,
-    an unpacked or installed Chromium extension, a browser profile's extensions, or Safari extensions: an .appex,
-    an app that holds them, or a folder of such apps), "dir",
-    "renv" (renv.lock), "inventory" (.csv), "lockfile" or "artifact"."""
+    an unpacked or installed Chromium extension, a browser profile's extensions, Safari extensions (an .appex, an
+    app that holds them, or a folder of such apps) or Firefox extensions (a .xpi, an unpacked one, or a profile's),
+    "dir",
+    "renv" (renv.lock), "inventory" (.csv), "lockfile" or "artifact". Blocked when path is a folder that cannot be
+    read."""
     from . import sbom, vscode
 
+    if path.is_dir():  # a folder that is there but cannot be read is never taken for an empty one
+        try:
+            next(path.iterdir(), None)
+        except PermissionError:
+            raise Blocked(blocked_message("The folder", path)) from None
+        except OSError:
+            pass
     if sbom.is_sbom(path):  # by content: an SBOM file, or a folder that holds only SBOMs
         return "sbom"
     if vscode.is_extension_input(path):  # by content too: a .vsix is a zip with extension/package.json in it
@@ -78,8 +100,10 @@ def classify(path: Path) -> str:
 
     if jetbrains.is_plugin_input(path):  # a plugin .zip/.jar, one installed plugin or an IDE's plugins folder
         return "jetbrains"
-    from . import browserext
+    from . import browserext, firefox
 
+    if firefox.is_input(path):  # a .xpi (a zip), a manifest with gecko settings, or a profile's .xpi files
+        return "browser"
     if browserext.is_browser_input(path):  # by content: a Cr24 header, or a manifest.json with manifest_version
         return "browser"
     from . import safari
@@ -104,6 +128,17 @@ def trivy_mode(kind: str) -> str:
 
 def stage(path: Path, kind: str) -> tuple[Path, Path | None]:
     """Return (scan target, temporary directory to remove afterwards or None)."""
+    if kind == "browser":
+        from . import firefox
+
+        if any(x.is_file() for x in firefox.find(path)):  # .xpi files: unpacked with limits into a temporary folder
+            tmp = Path(tempfile.mkdtemp(prefix="oss-intake-"))
+            try:
+                firefox.stage(path, tmp)
+            except BaseException:
+                shutil.rmtree(tmp, ignore_errors=True)
+                raise
+            return tmp, tmp
     if kind == "browser" and path.is_dir():
         from . import safari
 

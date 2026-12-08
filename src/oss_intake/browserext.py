@@ -33,7 +33,7 @@ import sys
 from pathlib import Path
 
 from . import jsonsafe
-from .inputs import InputError
+from .inputs import Blocked, InputError, blocked_message
 
 BROWSERS = {"chrome": "Chrome", "edge": "Edge", "brave": "Brave"}
 # The default profile of each browser, under the user's home folder (macOS, Linux) or %LOCALAPPDATA% (Windows).
@@ -392,6 +392,8 @@ def find(path: Path) -> list[Path]:
     found: list[Path] = []
     try:
         children = sorted(p for p in holder.iterdir() if p.is_dir() and not p.is_symlink() and ID_RE.match(p.name))
+    except PermissionError:  # there but unreadable (macOS privacy protection): never reported as empty
+        raise Blocked(blocked_message("The extensions folder", holder)) from None
     except OSError:
         return []
     for child in children:

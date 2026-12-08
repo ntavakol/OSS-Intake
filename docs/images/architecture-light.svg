@@ -2,7 +2,7 @@
 <defs><marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#57606a"/></marker></defs>
 <rect width="1856" height="832" fill="#ffffff"/>
 <g transform="translate(20,20)">
-<rect x="0" y="0" width="420" height="594" rx="14" fill="#f6f8fa" stroke="#d0d7de"/>
+<rect x="0" y="0" width="420" height="682" rx="14" fill="#f6f8fa" stroke="#d0d7de"/>
 <text x="24" y="36" font-size="21" font-weight="700" fill="#1f2328" text-anchor="start">What it reads</text>
 <rect x="24" y="56" width="372" height="74" rx="10" fill="#ddf4ff" stroke="#54aeff" stroke-width="1.5"/>
 <text x="38" y="84" font-size="18" font-weight="700" fill="#1f2328" text-anchor="start">Container images</text>
@@ -17,11 +17,14 @@
 <text x="38" y="348" font-size="18" font-weight="700" fill="#1f2328" text-anchor="start">SBOMs and inventories</text>
 <text x="38" y="372" font-size="16" font-weight="400" fill="#57606a" text-anchor="start">CycloneDX, SPDX, CSV, Excel</text>
 <rect x="24" y="408" width="372" height="74" rx="10" fill="#ddf4ff" stroke="#54aeff" stroke-width="1.5"/>
-<text x="38" y="436" font-size="18" font-weight="700" fill="#1f2328" text-anchor="start">IDE and browser extensions</text>
-<text x="38" y="460" font-size="16" font-weight="400" fill="#57606a" text-anchor="start">VS Code, JetBrains, Chrome, Edge, Brave</text>
+<text x="38" y="436" font-size="18" font-weight="700" fill="#1f2328" text-anchor="start">IDE extensions</text>
+<text x="38" y="460" font-size="16" font-weight="400" fill="#57606a" text-anchor="start">VS Code, JetBrains</text>
 <rect x="24" y="496" width="372" height="74" rx="10" fill="#ddf4ff" stroke="#54aeff" stroke-width="1.5"/>
-<text x="38" y="524" font-size="18" font-weight="700" fill="#1f2328" text-anchor="start">Collectors</text>
-<text x="38" y="548" font-size="16" font-weight="400" fill="#57606a" text-anchor="start">osquery fleet, Nexus proxy cache</text>
+<text x="38" y="524" font-size="18" font-weight="700" fill="#1f2328" text-anchor="start">Browser extensions</text>
+<text x="38" y="548" font-size="16" font-weight="400" fill="#57606a" text-anchor="start">Chrome, Edge, Brave, Firefox, Safari</text>
+<rect x="24" y="584" width="372" height="74" rx="10" fill="#ddf4ff" stroke="#54aeff" stroke-width="1.5"/>
+<text x="38" y="612" font-size="18" font-weight="700" fill="#1f2328" text-anchor="start">Collectors</text>
+<text x="38" y="636" font-size="16" font-weight="400" fill="#57606a" text-anchor="start">osquery fleet, Nexus proxy cache</text>
 <rect x="492" y="0" width="832" height="364" rx="14" fill="#f6f8fa" stroke="#d0d7de"/>
 <text x="516" y="36" font-size="21" font-weight="700" fill="#1f2328" text-anchor="start">oss-intake, on your machine or in CI</text>
 <rect x="516" y="56" width="224" height="112" rx="10" fill="#dafbe1" stroke="#4ac26b" stroke-width="1.5"/>
@@ -86,7 +89,7 @@
 <path d="M908.0,364 L908.0,472" fill="none" stroke="#57606a" stroke-width="2" marker-end="url(#head)"/>
 <text x="924.0" y="410" font-size="16" font-weight="400" fill="#57606a" text-anchor="start">package names and versions, never files;</text>
 <text x="924.0" y="431" font-size="16" font-weight="400" fill="#57606a" text-anchor="start">--offline stops these lookups</text>
-<rect x="1396" y="0" width="420" height="594" rx="14" fill="#f6f8fa" stroke="#d0d7de"/>
+<rect x="1396" y="0" width="420" height="682" rx="14" fill="#f6f8fa" stroke="#d0d7de"/>
 <text x="1420" y="36" font-size="21" font-weight="700" fill="#1f2328" text-anchor="start">What it produces</text>
 <rect x="1420" y="56" width="372" height="74" rx="10" fill="#fbefff" stroke="#c297ff" stroke-width="1.5"/>
 <text x="1434" y="84" font-size="18" font-weight="700" fill="#1f2328" text-anchor="start">Reports</text>

@@ -5,7 +5,21 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- A folder oss-intake cannot read (on macOS, a browser profile without Full Disk Access) was reported as holding
+  no extensions (`--browser chrome`, exit 1) or scanned as empty (`--path`, exit 0, a clean result). It now stops
+  with "could not be read: permission denied" and how to allow it.
+
 ### Added
+
+- Firefox extensions. `--path` takes a `.xpi`, an unpacked Firefox extension, a profile or its `extensions` folder,
+  and `--browser firefox` reads the profile Firefox opens (`profiles.ini`'s `[Install...]` section, not an older
+  `Default=1`); `--browser-extension` takes an add-on ID. The Chrome checks apply, except that Manifest V2 is not
+  flagged (Firefox still runs it) and an update address of the extension's own (`gecko.update_url`) is a signal.
+  From the profile's `extensions.json`, four fields are read: the report shows whether each extension is turned on
+  and warns when Firefox records one as not signed by Mozilla. The known-bad list gains an optional
+  `firefox_extensions` section, keyed by add-on ID.
 
 - Safari extensions (macOS). `--path` takes a Mac app (its Safari extensions are checked), one extension's `.appex`
   or a folder of apps, and `--browser safari` checks the apps in `/Applications` (`--browser-extension` takes a
