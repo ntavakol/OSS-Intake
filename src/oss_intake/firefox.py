@@ -42,7 +42,8 @@ MAX_EXTENSIONS = browserext.MAX_EXTENSIONS
 AMO = "addons.mozilla.org"
 # Firefox's signedState values (GeckoView's WebExtension.SignedStateFlags): what each means, and whether it is one
 # Mozilla signed. Any other value is shown as its number.
-SIGNED_STATES = {-1: ("signed, but not by a certificate that chains to Mozilla's", False),
+SIGNED_STATES = {-2: ("signed, but the signature is broken", False),
+                 -1: ("signed, but not by a certificate that chains to Mozilla's", False),
                  0: ("not signed", False), 1: ("preliminarily reviewed", True), 2: ("signed by Mozilla", True),
                  3: ("a system add-on", True), 4: ("signed with Mozilla's own extensions certificate", True)}
 
@@ -207,6 +208,13 @@ def stage(path: Path, dest: Path) -> list[Path]:
     from . import vscode
 
     xpis = [x for x in find(path) if x.is_file()]
+    seen: dict[str, str] = {}
+    for xpi in xpis:  # on a file system that ignores case, two of these would be unpacked into one folder
+        key = folder_name(xpi).casefold()
+        if key in seen:
+            raise InputError(f"refused: {seen[key]} and {xpi.name} differ only in case, so they cannot be unpacked "
+                             "side by side; assess each on its own")
+        seen[key] = xpi.name
     for xpi in xpis:
         if xpi.stat().st_size > MAX_XPI_BYTES:
             raise InputError(f"refused: {xpi.name} is over {MAX_XPI_BYTES // (1024 * 1024)} MB")

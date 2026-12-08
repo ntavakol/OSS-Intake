@@ -389,3 +389,45 @@ def test_browser_safari_with_no_extensions_says_so(tmp_path, monkeypatch, capsys
     monkeypatch.setattr(safari, "APPLICATIONS", apps)
     assert cli.main(["--browser", "safari", "--out", str(tmp_path / "out")], http=FakeHttp()) == cli.EXIT_USAGE
     assert "no app in" in capsys.readouterr().err
+
+
+# ------------------------------------------------------------------------------------------- the review (8 Dec)
+
+@pytest.mark.parametrize("linked", ["appex_contents", "app_contents", "plugins"])
+def test_review_a_linked_folder_inside_a_bundle_is_not_followed(tmp_path, linked):
+    """Review 2: only the last part of each path was checked for a link, so a linked Contents folder led the
+    staging out of the bundle."""
+    outside = make_app(tmp_path / "outside", "Other", extensions=(web_ext(),))
+    (outside / "Contents" / "PlugIns" / "Web.appex" / "Contents" / "Resources" / "private.txt").write_text(
+        "SECRET", encoding="utf-8")
+    app = make_app(tmp_path / "apps", extensions=(web_ext(),))
+    target = {"appex_contents": (app / "Contents" / "PlugIns" / "Web.appex" / "Contents",
+                                 outside / "Contents" / "PlugIns" / "Web.appex" / "Contents"),
+              "app_contents": (app / "Contents", outside / "Contents"),
+              "plugins": (app / "Contents" / "PlugIns", outside / "Contents" / "PlugIns")}[linked]
+    import shutil
+
+    shutil.rmtree(target[0])
+    try:
+        target[0].symlink_to(target[1], target_is_directory=True)
+    except OSError:
+        pytest.skip("this system cannot make links")
+    found = safari.find(app)
+    out = tmp_path / "staged"
+    if found:
+        safari.stage(app, out)
+    assert not list(out.rglob("private.txt")) and found == []
+
+
+def test_review_a_changed_ad_hoc_bundle_is_failed_not_ad_hoc(tmp_path, on_a_mac):
+    """Review 4: a bundle that is ad hoc signed and then changed was reported as ad hoc."""
+    run = answers("adhoc")
+    real = run
+
+    def changed(cmd, **kw):
+        done = real(cmd, **kw)
+        if "--verify" in cmd:
+            return subprocess.CompletedProcess(cmd, 1, "", "X.app: a sealed resource is missing or invalid\n")
+        return done
+    sig = safari.signature(tmp_path, gatekeeper=True, run=changed, platform="darwin")
+    assert sig["status"] == "failed"

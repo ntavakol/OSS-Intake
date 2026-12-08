@@ -41,6 +41,11 @@ does once running is behaviour analysis, which belongs to Ashprint, a separate p
 - JavaScript libraries copied in as plain files (such as `jquery.min.js`): recognise them by their banner and
   check them against OSV. The scanners see only packages a `package.json` or lockfile describes.
 
+- Firefox signatures, from the 0.24.0 review (8 Dec): check certificate chains as strictly as Firefox (key usage
+  for certificate signing on intermediates, path length, unknown critical extensions, RSA keys of 2048 bits or
+  more), and match Firefox when an `.xpi` holds two COSE signature files or one over 8 MB (Firefox then skips
+  COSE; oss-intake refuses the file).
+
 ## VS Code extensions (agreed 5 Nov; files and folders shipped first)
 - JetBrains plugins, next step (agreed 9 Nov): a fleet view (osquery has no JetBrains table, so it needs its own
   collector).
