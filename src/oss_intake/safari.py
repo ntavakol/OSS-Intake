@@ -98,9 +98,13 @@ def kind_of(appex: Path) -> str | None:
     return POINTS.get(point) if isinstance(point, str) else None
 
 
+def _bundle(path: Path) -> bool:
+    """A bundle folder that is neither a link nor holds its Contents through one (which could lead outside it)."""
+    return path.is_dir() and not path.is_symlink() and not (path / "Contents").is_symlink()
+
+
 def is_app(path: Path) -> bool:
-    return path.suffix == ".app" and path.is_dir() and not path.is_symlink() \
-        and (path / "Contents" / "Info.plist").is_file()
+    return path.suffix == ".app" and _bundle(path) and (path / "Contents" / "Info.plist").is_file()
 
 
 def _appexes(app: Path) -> list[Path]:
@@ -111,13 +115,13 @@ def _appexes(app: Path) -> list[Path]:
         children = sorted(plugins.iterdir())
     except OSError:
         return []
-    return [x for x in children if x.suffix == ".appex" and x.is_dir() and not x.is_symlink() and kind_of(x)]
+    return [x for x in children if x.suffix == ".appex" and _bundle(x) and kind_of(x)]
 
 
 def find(path: Path) -> list[Path]:
     """The Safari .appex bundles path is or holds: one .appex; an app's (Contents/PlugIns); or those of each app
     directly in a folder (such as /Applications). Empty when there are none."""
-    if not path.is_dir() or path.is_symlink():
+    if not _bundle(path):
         return []
     if path.suffix == ".appex":
         return [path] if kind_of(path) else []
@@ -333,13 +337,13 @@ def signature(bundle: Path, gatekeeper: bool, run=subprocess.run, platform: str 
                               if line.strip().startswith("source=")), "")
     if "not signed at all" in shown or "not signed at all" in verify_text:
         out["status"], out["detail"] = "unsigned", "it is not signed at all"
-    elif any(line == "Signature=adhoc" for line in lines):
-        out["status"], out["detail"] = "adhoc", "it is signed ad hoc: by no one, so the signature says nothing about " \
-                                                "who made it"
-    elif verify_rc != 0:
+    elif verify_rc != 0:  # before ad hoc: a bundle signed ad hoc and then changed has failed, not just ad hoc
         why = next((line.strip() for line in verify_text.splitlines() if line.strip()), "")[:300]
         out["status"], out["detail"] = "failed", f"its signature does not verify ({why or 'codesign failed'}): " \
                                                   "it was changed after it was signed"
+    elif any(line == "Signature=adhoc" for line in lines):
+        out["status"], out["detail"] = "adhoc", "it is signed ad hoc: by no one, so the signature says nothing about " \
+                                                "who made it"
     else:
         out["status"] = "verified"
         out["detail"] = f"signed by {out['signed_by'] or 'an unknown signer'}" + \

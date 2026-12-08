@@ -100,14 +100,14 @@ def classify(path: Path) -> str:
 
     if jetbrains.is_plugin_input(path):  # a plugin .zip/.jar, one installed plugin or an IDE's plugins folder
         return "jetbrains"
-    from . import browserext, firefox
+    from . import browserext, firefox, safari
 
     if firefox.is_input(path):  # a .xpi (a zip), a manifest with gecko settings, or a profile's .xpi files
+        if safari.is_input(path):  # one run assesses one browser's extensions, so one kind would be left out
+            raise InputError(f"{path} holds both Firefox and Safari extensions; give --path to each on its own")
         return "browser"
     if browserext.is_browser_input(path):  # by content: a Cr24 header, or a manifest.json with manifest_version
         return "browser"
-    from . import safari
-
     if safari.is_input(path):  # by content: an .appex whose Info.plist names a Safari extension point
         return "browser"
     if path.is_dir():

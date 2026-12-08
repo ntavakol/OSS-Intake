@@ -23,7 +23,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - Mozilla's signature on each `.xpi` is checked as Firefox checks it (`signatures` extra): every file's hash in the
   signed manifest, the PKCS#7 and COSE signatures, the chain to Mozilla's add-on root (bundled and pinned), and the
   add-on ID in the signer's certificate. A file that fails leads the report. Compared with Firefox on 45 of
-  Firefox's own signed test files, including Mozilla production signatures: all agree.
+  Firefox's own signed test files, including Mozilla production signatures: all agree. A `.xpi` whose zip could
+  be read differently by Firefox (data before the first entry, a NUL in a name, a Unicode path field, a
+  compression method Firefox lacks) is not reported as verified. A folder holding both Firefox and Safari
+  extensions is refused; give `--path` to each.
 
 - Safari extensions (macOS). `--path` takes a Mac app (its Safari extensions are checked), one extension's `.appex`
   or a folder of apps, and `--browser safari` checks the apps in `/Applications` (`--browser-extension` takes a

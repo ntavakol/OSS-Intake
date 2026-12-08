@@ -389,3 +389,33 @@ def test_an_unsigned_xpi_says_so(tmp_path):
     xpi = write_xpi(tmp_path / "one.xpi", manifest())
     assert run(tmp_path, "--path", str(xpi)) == cli.EXIT_OK
     assert any("it is not signed" in w for w in assessment(tmp_path)["warnings"])
+
+
+# ------------------------------------------------------------------------------------------- the review (8 Dec)
+
+def test_review_two_xpi_names_differing_only_in_case_are_refused(tmp_path):
+    """Review 3: a@x.xpi and a@x.XPI were unpacked into one folder, mixing their files."""
+    folder = tmp_path / "extensions"
+    write_xpi(folder / "a@x.xpi", manifest("a@x"))
+    write_xpi(folder / "a@x.XPI", manifest("a@x"))
+    if len(list(folder.iterdir())) < 2:
+        pytest.skip("this file system does not tell names apart by case")
+    with pytest.raises(inputs.InputError, match="differ only in case"):
+        firefox.stage(folder, tmp_path / "staged")
+
+
+def test_review_a_folder_holding_firefox_and_safari_extensions_is_refused(tmp_path, capsys):
+    """Review 3: staging took the Firefox extensions and the assessment the Safari ones, so one kind was lost."""
+    from .test_safari import make_app, web_ext
+
+    both = tmp_path / "both"
+    write_xpi(both / "extensions" / f"{NAMED}.xpi", manifest())
+    (both / "extensions.json").write_text('{"addons": []}', encoding="utf-8")
+    make_app(both, extensions=(web_ext(),))
+    assert run(tmp_path, "--path", str(both)) == cli.EXIT_USAGE
+    assert "both Firefox and Safari extensions" in capsys.readouterr().err
+
+
+def test_review_signed_state_minus_2_is_named_broken():
+    """Review 4: AddonManager's SIGNEDSTATE_BROKEN is -2; it was shown as a bare number."""
+    assert firefox.signed_words(-2) == "signed, but the signature is broken"

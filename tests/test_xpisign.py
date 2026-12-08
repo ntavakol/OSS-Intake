@@ -286,3 +286,113 @@ def test_an_empty_certificate_is_refused_not_a_crash(raw):
     """Found by fuzzing (8 Dec): an empty certificate raised IndexError."""
     with pytest.raises(xpisign.Bad):
         xpisign.cert_fields(raw)
+
+
+# ------------------------------------------------------------------------------------------- the review (8 Dec)
+
+def _rebuild(data: bytes, rename: dict | None = None, method: int | None = None, prepend: bytes = b"",
+             extra: dict | None = None) -> bytes:
+    """The same signed entries in a new zip: renamed (a NUL kept in the raw name), recompressed, with bytes
+    before it, or with an extra field on an entry."""
+    import io
+    import zipfile
+
+    src = zipfile.ZipFile(io.BytesIO(data))
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for i in src.infolist():
+            n = (rename or {}).get(i.filename, i.filename)
+            zi = zipfile.ZipInfo(n.replace("\x00", "\x01"))
+            zi.compress_type = method or zipfile.ZIP_STORED
+            if extra and i.filename in extra:
+                zi.extra = extra[i.filename]
+            z.writestr(zi, src.read(i))
+    out = buf.getvalue()
+    for new in (rename or {}).values():
+        if "\x00" in new:
+            out = out.replace(new.replace("\x00", "\x01").encode(), new.encode())
+    return prepend + out
+
+
+def _unicode_path(name: str, claimed: str) -> bytes:
+    import struct
+    import zlib
+
+    body = struct.pack("<BL", 1, zlib.crc32(name.encode())) + claimed.encode()
+    return struct.pack("<HH", 0x7075, len(body)) + body
+
+
+@pytest.mark.parametrize("change", ["newline", "bzip2", "nul", "prepended", "unicode_path"])
+def test_review_zips_firefox_reads_differently_are_not_verified(tmp_path, pki, trust, change):
+    """Review 1: Python's zip reader and Firefox's disagree on these, so the bytes checked may not be the ones
+    Firefox would read. Each was reported verified."""
+    good = sign(FILES, pki, ADDON)
+    data = {"newline": lambda: _rebuild(good, rename={"META-INF/mozilla.rsa": "META-INF/mozilla.rsa\n"}),
+            "bzip2": lambda: _rebuild(good, method=12),
+            "nul": lambda: _rebuild(good, rename={"bg.js": "bg.js\x00zz"}),
+            "prepended": lambda: _rebuild(good, prepend=b"J" * 64),
+            "unicode_path": lambda: _rebuild(good, rename={"bg.js": "evil.js"},
+                                             extra={"bg.js": _unicode_path("evil.js", "bg.js")})}[change]()
+    got = check(tmp_path, data)
+    assert got["status"] in ("failed", "unsigned"), got
+
+
+def test_review_the_untouched_zip_still_verifies(tmp_path, pki, trust):
+    assert check(tmp_path, _rebuild(sign(FILES, pki, ADDON)))["status"] == "verified"
+
+
+def test_review_a_continuation_line_of_72_bytes_after_its_space_is_read():
+    """Review 3: Firefox counts a continuation line without its leading space."""
+    name = "a" * 66  # "Name: " + 66 = 72 bytes, then a continuation of a space and 72 bytes
+    mf = (b"Manifest-Version: 1.0\n\nName: " + name.encode() + b"\n " + b"b" * 72 + b"\nSHA256-Digest: "
+          + b"A" * 44 + b"\n")
+    assert list(xpisign.parse_mf(mf, "sha256")) == [name + "b" * 72]
+
+
+@pytest.mark.parametrize("text", [
+    b"Manifest-Version: 1.0\n\nName: a\nSHA256-Digest: " + b"A" * 44 + b"\n\n\nName: b\nSHA256-Digest: " + b"A" * 44,
+    b"Manifest-Version: 1.0\n\n\nName: a\nSHA256-Digest: " + b"A" * 44 + b"\n",
+])
+def test_review_an_empty_manifest_section_is_refused_as_firefox_refuses_it(text):
+    """Review 3: two blank lines in a row make an empty section, which Firefox refuses."""
+    with pytest.raises(xpisign.Bad, match="no Name"):
+        xpisign.parse_mf(text, "sha256")
+
+
+def test_review_a_signer_key_of_an_unsupported_kind_is_a_failure_not_a_crash(tmp_path, pki, trust, monkeypatch):
+    """Review 4: reading the PKCS#7 signer's key was outside the error handling, so a key of a kind the cryptography
+    package does not support (it raises UnsupportedAlgorithm) escaped check(). The signer's certificate here is the
+    real one, with only public_key() made to raise as such a key's would."""
+    import io
+    import zipfile
+
+    from cryptography.exceptions import UnsupportedAlgorithm
+
+    data = sign(FILES, pki, ADDON, cose_algs=())
+    certs = xpisign.parse_pkcs7(zipfile.ZipFile(io.BytesIO(data)).read("META-INF/mozilla.rsa"))["certs"]
+    signer_der = next(d for d in certs if xpisign.cert_fields(d)["cn"] == ADDON)
+    real = xpisign._crypto()
+    real_x509 = real[0]
+
+    class Unsupported:
+        def __init__(self, cert):
+            self._cert = cert
+
+        def __getattr__(self, name):
+            return getattr(self._cert, name)
+
+        def public_key(self):
+            raise UnsupportedAlgorithm("a key of a kind this package does not support")
+
+    class X509:
+        def __getattr__(self, name):
+            return getattr(real_x509, name)
+
+        @staticmethod
+        def load_der_x509_certificate(der):
+            cert = real_x509.load_der_x509_certificate(der)
+            return Unsupported(cert) if der == signer_der else cert
+
+    monkeypatch.setattr(xpisign, "_crypto", lambda: (X509(), *real[1:]))
+    got = check(tmp_path, data)
+    assert got["status"] == "failed" and "cannot be read" in got["detail"], got

@@ -51,11 +51,11 @@ MAX_ENTRIES = 50_000
 MAX_DEPTH = 32  # nesting, in DER and CBOR
 MAX_CHAIN = 4  # intermediates tried between a signer and the root
 
-RSA_RE = re.compile(r"^/?META-INF/.*\.(RSA|rsa)$")
-SF_RE = re.compile(r"^/?META-INF/.*\.(SF|sf)$")
-MF_RE = re.compile(r"^/?META-INF/(M|m)(ANIFEST|anifest)\.(MF|mf)$")
-COSE_MF_RE = re.compile(r"^/?META-INF/cose\.manifest$")
-COSE_SIG_RE = re.compile(r"^/?META-INF/cose\.sig$")
+RSA_RE = re.compile(r"/?META-INF/.*\.(RSA|rsa)", re.DOTALL)
+SF_RE = re.compile(r"/?META-INF/.*\.(SF|sf)", re.DOTALL)
+MF_RE = re.compile(r"/?META-INF/(M|m)(ANIFEST|anifest)\.(MF|mf)")
+COSE_MF_RE = re.compile(r"/?META-INF/cose\.manifest")
+COSE_SIG_RE = re.compile(r"/?META-INF/cose\.sig")
 
 # DER content bytes of the object identifiers used.
 OID_SHA1, OID_SHA256 = bytes.fromhex("2b0e03021a"), bytes.fromhex("608648016503040201")
@@ -325,20 +325,41 @@ def parse_cose(raw: bytes) -> dict:
 
 # ------------------------------------------------------------------------------------------- JAR manifests
 
-def _lines(text: bytes) -> list[bytes]:
-    """The logical lines of a JAR manifest, continuations joined; Firefox's 72-byte line limit."""
-    raw = re.split(rb"\r\n|\r|\n", text)
-    out: list[bytes] = []
-    for line in raw:
-        if len(line) > 72:
-            raise Bad("a line of the manifest is over 72 bytes, which Firefox refuses")
-        if line.startswith(b" ") and out and out[-1]:
-            out[-1] += line[1:]
-            if len(out[-1]) > 65535:
+class _Lines:
+    """Reads a JAR manifest's lines as Firefox's ReadLine does: the text ends at its first NUL (Firefox reads it as
+    a C string); a line ends at CR, LF or CRLF; a line that starts with a space continues the one before it, the
+    space dropped; each physical line may hold 72 bytes, not counting that space; a joined line 65,535."""
+
+    _EOL = re.compile(rb"[\r\n]")
+
+    def __init__(self, text: bytes) -> None:
+        self.text = text.split(b"\0", 1)[0]
+        self.at = 0
+
+    def at_end(self) -> bool:
+        return self.at >= len(self.text)
+
+    def read(self, continuations: bool = True) -> bytes:
+        t, parts, size = self.text, [], 0
+        while True:
+            m = self._EOL.search(t, self.at)
+            eol = m.start() if m else len(t)
+            if eol - self.at > 72:
+                raise Bad("a line of the manifest is over 72 bytes, which Firefox refuses")
+            parts.append(t[self.at:eol])
+            size += eol - self.at
+            if size > 65535:
                 raise Bad("a manifest value is over 65,535 bytes")
-        else:
-            out.append(line)
-    return out
+            if t[eol:eol + 1] == b"\r":
+                eol += 1
+            if t[eol:eol + 1] == b"\n":
+                eol += 1
+            self.at = eol
+            if t[eol:eol + 1] != b" ":
+                return b"".join(parts)
+            if not continuations:
+                raise Bad("the manifest's first line continues onto the next, which Firefox refuses")
+            self.at += 1
 
 
 def _attr(line: bytes) -> tuple[str, bytes]:
@@ -359,14 +380,13 @@ def _b64(value: bytes) -> bytes:
 
 
 def parse_sf(text: bytes, alg: str) -> bytes:
-    """The manifest's hash that mozilla.sf states for alg (sha1 or sha256), from its main section."""
-    lines = _lines(text)
-    if not lines or lines[0] != b"Signature-Version: 1.0":
+    """The manifest's hash that mozilla.sf states for alg (sha1 or sha256), from its main section (Firefox's ParseSF:
+    the first such line counts)."""
+    lines = _Lines(text)
+    if lines.read(continuations=False) != b"Signature-Version: 1.0":
         raise Bad("mozilla.sf does not start with Signature-Version: 1.0")
     want = f"{alg}-digest-manifest"
-    for line in lines[1:]:
-        if not line:
-            break
+    while line := lines.read():
         name, value = _attr(line)
         if name == want:
             return _b64(value)
@@ -374,32 +394,35 @@ def parse_sf(text: bytes, alg: str) -> bytes:
 
 
 def parse_mf(text: bytes, alg: str) -> dict[str, bytes]:
-    """Each file's hash for alg, from a JAR manifest (manifest.mf or cose.manifest), with Firefox's rules: every
-    section names one file and gives one hash; a name given twice, or a Magic attribute, is refused."""
-    lines = _lines(text)
-    if not lines or lines[0] != b"Manifest-Version: 1.0":
+    """Each file's hash for alg, from a JAR manifest (manifest.mf or cose.manifest), following Firefox's ParseMF:
+    every section names one file and gives one hash (so an empty section, from two blank lines in a row, is refused);
+    a name given twice, or a Magic attribute, is refused."""
+    lines = _Lines(text)
+    if lines.read(continuations=False) != b"Manifest-Version: 1.0":
         raise Bad("the manifest does not start with Manifest-Version: 1.0")
-    at = 1
-    while at < len(lines) and lines[at]:
-        at += 1
-    want = f"{alg}-digest"
+    while lines.read():  # the rest of the main section
+        pass
     items: dict[str, bytes] = {}
+    if lines.at_end():
+        return items
+    want = f"{alg}-digest"
     name: str | None = None
     digest: bytes | None = None
-    for line in [*lines[at + 1:], b""]:
-        if not line:
-            if name is None and digest is None:
-                continue
+    while True:
+        line = lines.read()
+        if not line:  # the end of a section: a blank line, or the end of the text
             if not name:
-                raise Bad("a manifest section has no Name")
+                raise Bad("a manifest section has no Name (an empty section, which Firefox refuses)")
             if digest is None:
                 raise Bad(f"{name} has no {alg.upper()} hash in the manifest")
             if name in items:
                 raise Bad(f"{name} is listed twice in the manifest")
             items[name] = digest
-            name, digest = None, None
             if len(items) > MAX_ENTRIES:
                 raise Bad("the manifest lists too many files")
+            if lines.at_end():
+                return items
+            name, digest = None, None
             continue
         key, value = _attr(line)
         if key == want:
@@ -412,21 +435,24 @@ def parse_mf(text: bytes, alg: str) -> dict[str, bytes]:
             name = value.decode("utf-8", errors="surrogateescape")
         elif key == "magic":
             raise Bad("the manifest uses Magic, which Firefox refuses")
-    return items
 
 
 # ------------------------------------------------------------------------------------------- the zip
 
 def _name(info: zipfile.ZipInfo) -> str:
-    """The entry's name as Firefox sees it: its bytes as UTF-8 (Python decodes names without the UTF-8 flag as
-    cp437)."""
-    if info.flag_bits & 0x800:
-        return info.filename
-    return info.filename.encode("cp437").decode("utf-8", errors="surrogateescape")
+    """The entry's name as Firefox sees it: the name's bytes in the central directory, as UTF-8. Python decodes names
+    without the UTF-8 flag as cp437, and in filename cuts a name at a NUL and takes a Unicode Path extra field
+    (0x7075) in its place, which Firefox does neither of; orig_filename is the name as stored."""
+    name = info.orig_filename
+    if not info.flag_bits & 0x800:
+        name = name.encode("cp437").decode("utf-8", errors="surrogateescape")
+    if "\0" in name:
+        raise Bad("an entry's name holds a NUL byte, so Firefox and other zip readers see different names")
+    return name
 
 
 def _one(entries: dict[str, zipfile.ZipInfo], pattern: re.Pattern, what: str) -> str | None:
-    hits = [n for n in entries if pattern.match(n)]
+    hits = [n for n in entries if pattern.fullmatch(n)]  # whole names: $ in re also matches before a newline
     if len(hits) > 1:
         raise Bad(f"the file holds more than one {what}")
     return hits[0] if hits else None
@@ -590,7 +616,10 @@ def _verify_pkcs7(p7: dict, sf: bytes, root, c) -> tuple[str, bytes]:
         message, prehashed = to_sign, False
     else:
         message, prehashed = digest, True
-    key = x509.load_der_x509_certificate(cert_der).public_key()
+    try:
+        key = x509.load_der_x509_certificate(cert_der).public_key()
+    except (ValueError, unsupported):
+        raise Bad("the PKCS#7 signing certificate's key cannot be read") from None
     try:
         if isinstance(key, rsa.RSAPublicKey):
             key.verify(signer["signature"], message, padding.PKCS1v15(),
@@ -661,8 +690,16 @@ def check(xpi: Path, addon_id: str = "") -> dict:
             infos = z.infolist()
             if len(infos) > MAX_ENTRIES:
                 raise Bad("the file holds too many entries")
+            # Python finds a zip after other data and shifts its offsets to match; Firefox reads the offsets as they
+            # are. Either way, the entries read here might not be the ones Firefox reads.
+            with open(xpi, "rb") as fh:
+                start = fh.read(4)
+            if start != b"PK\x03\x04" or (infos and min(i.header_offset for i in infos) != 0):
+                raise Bad("the file has data before its first zip entry, which Firefox does not read as this does")
             entries: dict[str, zipfile.ZipInfo] = {}
             for info in infos:
+                if info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+                    raise Bad(f"{_name(info)} is compressed in a way Firefox cannot read (method {info.compress_type})")
                 name = _name(info)
                 if name in entries:
                     raise Bad(f"{name} is in the zip twice, so which copy is read is not certain")
