@@ -116,7 +116,7 @@
   {
    "input": "https://addons.mozilla.org/firefox/addon/abc/",
    "status": "no",
-   "says": "not Firefox ones yet"
+   "says": "oss-intake --browser firefox"
   },
   {
    "input": "./downloads/helper.crx",
@@ -126,7 +126,7 @@
   {
    "input": "helper.xpi",
    "status": "no",
-   "says": "not Firefox ones yet"
+   "says": "oss-intake --path helper.xpi"
   },
   {
    "input": "/Applications/Example.app",
