@@ -190,7 +190,8 @@ def test_an_update_address_of_its_own_is_a_signal(tmp_path):
     staged = tmp_path / "staged"
     firefox.stage(xpi, staged)
     e = firefox.assess(xpi, staged)["extensions"][0]
-    assert any(s["id"] == "update-url" and "updates.example.com" in s["detail"] for s in e["signals"])
+    (signal,) = [s for s in e["signals"] if s["id"] == "update-url"]
+    assert signal["detail"] == "gecko.update_url https://updates.example.com/notes.json"
     assert e["update_source"] == "its own server (gecko.update_url)"
 
 
