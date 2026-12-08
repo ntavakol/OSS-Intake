@@ -152,15 +152,17 @@ def build_parser() -> argparse.ArgumentParser:
                         "mobi.hsz.idea.gitignore@4.5.7) and assess it like --path on its file. With the signatures "
                         "extra, the Marketplace's signature on the file is checked; a mismatch, or no Marketplace "
                         "signature, stops the run. Without it, HTTPS only")
-    s.add_argument("--browser", choices=["chrome", "edge", "brave", "safari"],
+    s.add_argument("--browser", choices=["chrome", "edge", "brave", "firefox", "safari"],
                    help="assess the browser extensions installed in this browser's default profile, for the user "
                         "running oss-intake (read only: only the profile's Extensions folder is read). For another "
-                        "profile, give --path to its folder. safari (macOS): the Safari extensions in the apps in "
-                        "/Applications; for ~/Applications or one app, give --path")
+                        "profile, give --path to its folder. firefox: the profile Firefox opens, as profiles.ini "
+                        "names it (its extensions folder, and which are turned on from extensions.json). safari "
+                        "(macOS): the Safari extensions in the apps in /Applications; for ~/Applications or one "
+                        "app, give --path")
     s.add_argument("--browser-extension", metavar="ID",
                    help="with --browser: only the installed extension with this ID (32 letters a to p, as shown on "
-                        "the browser's extensions page; for Safari, its bundle identifier, such as "
-                        "com.example.app.extension)")
+                        "the browser's extensions page; for Firefox, its add-on ID, such as name@example.com or "
+                        "{GUID}; for Safari, its bundle identifier, such as com.example.app.extension)")
     s.add_argument("--package", action="append", default=[], metavar="ECOSYSTEM:NAME@VERSION",
                    help="check one package version, e.g. npm:chalk@5.6.1 or pkg:pypi/django@2.2.0 (repeatable); "
                         "no scanner needed: checked against OSV like an inventory")

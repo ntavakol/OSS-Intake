@@ -173,15 +173,25 @@ def _valid_known_bad(data: object) -> bool:
                 and isinstance(e.get("versions"), list)
                 and bool(e["versions"]) and all(isinstance(v, str) and v for v in e["versions"]))
 
-    # browser_extensions and safari_extensions are optional, and older versions of oss-intake ignore them: the list
-    # stays schema 1.
+    def firefox_entry(e: object) -> bool:
+        # A Firefox extension by its add-on ID: a GUID in braces, or name@domain.
+        from .firefox import GECKO_ID_RE
+
+        return (isinstance(e, dict) and text(e, "id", "name", "reference", "note")
+                and GECKO_ID_RE.match(e["id"]) is not None and isinstance(e.get("versions"), list)
+                and bool(e["versions"]) and all(isinstance(v, str) and v for v in e["versions"]))
+
+    # browser_extensions, safari_extensions and firefox_extensions are optional, and older versions of oss-intake
+    # ignore them: the list stays schema 1.
     extensions = data.get("browser_extensions", [])
     safari = data.get("safari_extensions", [])
+    firefox = data.get("firefox_extensions", [])
     return (isinstance(tools, dict) and all(isinstance(v, list) and all(tool_entry(e) for e in v)
                                             for v in tools.values())
             and isinstance(actions, list) and all(action_entry(a) for a in actions)
             and isinstance(extensions, list) and all(extension_entry(e) for e in extensions)
-            and isinstance(safari, list) and all(safari_entry(e) for e in safari))
+            and isinstance(safari, list) and all(safari_entry(e) for e in safari)
+            and isinstance(firefox, list) and all(firefox_entry(e) for e in firefox))
 
 
 def bundled_known_bad_only(why: str) -> dict:
@@ -267,7 +277,7 @@ def load_known_bad() -> dict:
                 data["tools"].setdefault(tool, []).append(e)
     known = {json.dumps(a, sort_keys=True) for a in data["actions"]}
     data["actions"] += [a for a in _published["actions"] if json.dumps(a, sort_keys=True) not in known]
-    for section in ("browser_extensions", "safari_extensions"):
+    for section in ("browser_extensions", "safari_extensions", "firefox_extensions"):
         listed = {json.dumps(e, sort_keys=True) for e in data.setdefault(section, [])}
         data[section] += [e for e in _published.get(section, []) if json.dumps(e, sort_keys=True) not in listed]
     data["updated"] = max(data["updated"], _published["updated"])
@@ -276,7 +286,8 @@ def load_known_bad() -> dict:
 
 def known_bad_extension(ext_id: str, version: str, section: str = "browser_extensions") -> dict | None:
     """The known_bad.json entry for this version of a browser extension (by its ID; "*" lists every version), or
-    None. section: browser_extensions (Chromium IDs) or safari_extensions (bundle identifier and team)."""
+    None. section: browser_extensions (Chromium IDs), safari_extensions (bundle identifier and team) or
+    firefox_extensions (add-on IDs)."""
     for entry in load_known_bad().get(section, []):
         if entry["id"] == ext_id and ("*" in entry["versions"] or version in entry["versions"]):
             return entry

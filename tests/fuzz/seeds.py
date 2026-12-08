@@ -143,6 +143,13 @@ def seeds(name: str) -> list[bytes]:
     if name == "crx_archive":
         return [_crx({"manifest.json": json.dumps(_EXT_MANIFEST).encode(), "_locales/en/messages.json": _MESSAGES,
                       "cs.js": b"console.log(1);"})]
+    if name == "firefox_profile":
+        ini = (b"[General]\nStartWithLastProfile=1\n\n[Profile0]\nIsRelative=1\nPath=Profiles/a.default-release\n\n"
+               b"[Install2656FF1E876E9973]\nDefault=Profiles/a.default-release\nLocked=1\n\n[Profile1]\nIsRelative=1\n"
+               b"Path=Profiles/b.default\nDefault=1\n")
+        state = (b'{"schemaVersion":37,"addons":[{"id":"notes@example.com","type":"extension","active":true,'
+                 b'"signedState":2,"location":"app-profile","userDisabled":false}]}')
+        return [ini, state]
     if name == "safari_plist":
         import plistlib
 

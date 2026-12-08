@@ -18,7 +18,8 @@ INPUTS = [
     ("Project releases (--repo)", "GitHub, GitLab, Codeberg; code is not read"),
     ("Folders and artifacts", "lockfiles, JARs, wheels, npm packages"),
     ("SBOMs and inventories", "CycloneDX, SPDX, CSV, Excel"),
-    ("IDE and browser extensions", "VS Code, JetBrains, Chrome, Edge, Brave"),
+    ("IDE extensions", "VS Code, JetBrains"),
+    ("Browser extensions", "Chrome, Edge, Brave, Firefox, Safari"),
     ("Collectors", "osquery fleet, Nexus proxy cache"),
 ]
 STEPS = [

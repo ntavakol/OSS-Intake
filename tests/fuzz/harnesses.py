@@ -25,6 +25,7 @@ from oss_intake import (
     conditions,
     crxsign,
     decisions,
+    firefox,
     inputs,
     integrity,
     likelihood,
@@ -244,6 +245,15 @@ def repo_signature(data: bytes) -> None:
             pgpsig.verify(AL2023_REPOMD, armored)
 
 
+def firefox_profile(data: bytes) -> None:
+    """A Firefox profile's own files: profiles.ini (which profile is the default) and extensions.json (the four
+    fields read). Each may refuse with InputError or read as nothing; neither may crash the run."""
+    text = data.decode("utf-8", errors="replace")
+    with contextlib.suppress(inputs.InputError):
+        firefox.profile_from_ini(text, Path("/profiles"))
+    firefox.parse_state(data)
+
+
 def safari_plist(data: bytes) -> None:
     """A Safari extension's Info.plist (safari.parse_plist, XML or binary), then what analyse reads from it: the
     site access an app extension declares and the scripts it injects."""
@@ -344,7 +354,8 @@ def service_data(data: bytes) -> None:
 TARGETS = {f.__name__: f for f in (sbom_file, inventory_csv, decisions_file, renv_lock, scanner_report,
                                    scanner_report_run, osv_advisory, vsix_archive, vsix_files, checksums,
                                    likelihood_config, govulncheck_output, service_data, plugin_signature,
-                                   crx_archive, ext_manifest, crx_signature, repo_signature, safari_plist)}
+                                   crx_archive, ext_manifest, crx_signature, repo_signature, safari_plist,
+                                   firefox_profile)}
 
 
 def run(name: str):

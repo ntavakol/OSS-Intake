@@ -399,6 +399,41 @@ update address, author or homepage. `--fail-on permission-drift` fails (exit 3) 
 permission or site pattern added, optional ones included, new content-script sites, or a new update address. A
 store serves only the latest version, so keep the `.crx` or folder you approved to compare later ones with.
 
+#### Firefox extensions
+
+```bash
+oss-intake --browser firefox --out ./reports                           # the profile Firefox opens
+oss-intake --browser firefox --browser-extension notes@example.com --out ./reports   # one, by its add-on ID
+oss-intake --path ./extension.xpi --out ./reports                      # a .xpi file
+oss-intake --path ~/path/to/profile --out ./reports                    # another profile
+```
+
+A Firefox extension is a WebExtension: the same manifest and scripts as a Chrome extension, in a zip named `.xpi`, and
+it gets the same checks (permissions and site access graded, manifest and code signals, web hosts, the packages it
+ships, `--compare-with` and `--fail-on permission-drift`), with Firefox's differences:
+
+- Firefox still runs Manifest V2, so V2 is not flagged.
+- The ID is the add-on ID in `browser_specific_settings.gecko.id` (or the older `applications.gecko.id`), such as
+  `notes@example.com` or a GUID in braces; for an installed extension without one, its file name. An installed file
+  whose manifest names another ID is flagged. The known-bad list's `firefox_extensions` section is keyed by it
+  (0.23.0 and earlier ignore that section).
+- An update address of its own (`gecko.update_url`) is a signal, as for Chrome: the extension updates from a server
+  its author runs, not from addons.mozilla.org.
+
+`--browser firefox` reads the profile Firefox opens: the one `profiles.ini` names for this installation (the
+`[Install...]` section's `Default=`), not the one marked `Default=1`, which can be an older, empty profile. When
+several installations name different profiles, give `--path`. Firefox keeps installed extensions packed, as
+`<ID>.xpi` in the profile's `extensions` folder; each is unpacked with the same limits as a `.crx`, and the `staged`
+folder (updates waiting to install) is left out. From the profile's `extensions.json` only four fields are read for
+each add-on: its ID, whether it is turned on, its signed state and where it was installed from. The report shows
+whether each extension is turned on, and warns when Firefox records one as not signed by Mozilla (release Firefox
+installs only extensions Mozilla signed). Nothing else in the profile is opened. Firefox's own built-in add-ons are
+listed in `extensions.json` but have no `.xpi` in the profile and are left out.
+
+A folder oss-intake cannot read is an error, never an empty result. On macOS, reading another app's data, such as a
+browser's profile, needs permission: if the report says a folder "could not be read: permission denied", allow your
+terminal in System Settings > Privacy & Security > Full Disk Access, and restart it.
+
 #### Safari extensions
 
 ```bash
