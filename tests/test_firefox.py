@@ -339,3 +339,52 @@ def test_compare_with_an_older_xpi_finds_the_drift(tmp_path):
     assert code == cli.EXIT_THRESHOLD
     ch = assessment(tmp_path)["browser_extensions"]["changes"]
     assert [p["name"] for p in ch["permissions_added"]] == ["<all_urls>"]
+
+
+# ------------------------------------------------------------------------------------------- Mozilla's signature
+
+def _signed_xpi(tmp_path, monkeypatch, ext_id=NAMED, cn=NAMED, **kw) -> Path:
+    pytest.importorskip("cryptography")
+    from .xpisigner import Pki, pinned, sign
+
+    pki = Pki()
+    pinned(monkeypatch, pki)
+    files = {"manifest.json": json.dumps(manifest(ext_id)).encode(), "bg.js": b"console.log(1);\n"}
+    p = tmp_path / "signed.xpi"
+    p.write_bytes(sign(files, pki, cn, **kw))
+    return p
+
+
+def test_a_signed_xpi_reports_its_signature(tmp_path, monkeypatch):
+    xpi = _signed_xpi(tmp_path, monkeypatch)
+    assert run(tmp_path, "--path", str(xpi)) == cli.EXIT_OK
+    a = assessment(tmp_path)
+    sig = a["browser_extensions"]["extensions"][0]["firefox"]["signature"]
+    assert sig["status"] == "verified" and sig["state"] == "signed"
+    md = (tmp_path / "out" / "summary.md").read_text(encoding="utf-8")
+    assert "Mozilla signature" in md and "verified: signed by Mozilla" in md
+    assert not any("SIGNATURE" in w for w in a["warnings"])
+
+
+def test_a_changed_xpi_leads_the_report(tmp_path, monkeypatch):
+    xpi = _signed_xpi(tmp_path, monkeypatch, tamper={"bg.js": b"evil();\n"})
+    assert run(tmp_path, "--path", str(xpi)) == cli.EXIT_OK
+    w = assessment(tmp_path)["warnings"]
+    assert w[0].startswith("MOZILLA SIGNATURE DOES NOT VERIFY") and "bg.js was changed after signing" in w[0]
+
+
+def test_without_a_gecko_id_the_certificate_names_the_extension(tmp_path, monkeypatch):
+    listed = integrity.load_known_bad()
+    listed["firefox_extensions"] = [{"id": "signed-only@example.com", "name": "x", "versions": ["*"],
+                                     "reference": "https://example.org", "note": "listed by its signed ID"}]
+    monkeypatch.setattr(integrity, "load_known_bad", lambda: listed)
+    xpi = _signed_xpi(tmp_path, monkeypatch, ext_id=None, cn="signed-only@example.com")
+    assert run(tmp_path, "--path", str(xpi), "--fail-on", "malicious") == cli.EXIT_THRESHOLD
+    e = assessment(tmp_path)["browser_extensions"]["extensions"][0]
+    assert e["id"] == "signed-only@example.com" and e["known_bad"]
+
+
+def test_an_unsigned_xpi_says_so(tmp_path):
+    xpi = write_xpi(tmp_path / "one.xpi", manifest())
+    assert run(tmp_path, "--path", str(xpi)) == cli.EXIT_OK
+    assert any("it is not signed" in w for w in assessment(tmp_path)["warnings"])

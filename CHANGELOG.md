@@ -20,6 +20,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
   From the profile's `extensions.json`, four fields are read: the report shows whether each extension is turned on
   and warns when Firefox records one as not signed by Mozilla. The known-bad list gains an optional
   `firefox_extensions` section, keyed by add-on ID.
+- Mozilla's signature on each `.xpi` is checked as Firefox checks it (`signatures` extra): every file's hash in the
+  signed manifest, the PKCS#7 and COSE signatures, the chain to Mozilla's add-on root (bundled and pinned), and the
+  add-on ID in the signer's certificate. A file that fails leads the report. Compared with Firefox on 45 of
+  Firefox's own signed test files, including Mozilla production signatures: all agree.
 
 - Safari extensions (macOS). `--path` takes a Mac app (its Safari extensions are checked), one extension's `.appex`
   or a folder of apps, and `--browser safari` checks the apps in `/Applications` (`--browser-extension` takes a

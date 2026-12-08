@@ -341,12 +341,16 @@ def browser_section(a: dict) -> tuple[str, list] | None:
         f = e.get("findings") or {}
         if e.get("unreadable"):
             rows.append([e["folder"], e["id"] or "", "", "", "not checked: manifest.json could not be read", "", "",
-                         ""] + ([""] if ff else []))
+                         ""] + (["", ""] if ff else []))
             continue
         hit = e.get("known_bad")
         counts = {t: sum(1 for x in e["permissions"] if x["tier"] == t and not x["optional"]) for t in
                   ("high", "medium")}
         on = (e.get("firefox") or {}).get("turned_on")
+        sig = (e.get("firefox") or {}).get("signature")
+        sig_words = ("not checked (an unpacked folder)" if sig is None else
+                     {"verified": f"verified: {sig['detail']}", "failed": f"FAILS: {sig['detail']}",
+                      "unsigned": "not signed", "not_checked": "files match; signature not checked"}[sig["status"]])
         rows.append([e["name"] or e["folder"], e["id"] or "none (unpacked)", e["version"],
                      f"V{e['manifest_version']}",
                      f"LISTED: {hit['note']}" if hit else "not listed",
@@ -355,9 +359,10 @@ def browser_section(a: dict) -> tuple[str, list] | None:
                      e["update_source"],
                      str(f.get("total", 0)) + (f" ({f['critical']} critical, {f['high']} high)"
                                                if f.get("critical") or f.get("high") else "")]
-                    + (["yes" if on is True else "no" if on is False else "not recorded"] if ff else []))
+                    + (["yes" if on is True else "no" if on is False else "not recorded", sig_words[:300]] if ff
+                       else []))
     blocks.append(("table", ["Extension", "ID", "Version", "Manifest", "Known-bad list", "Permissions asked for",
-                             "Updates from", "Findings"] + (["Turned on"] if ff else []), rows))
+                             "Updates from", "Findings"] + (["Turned on", "Mozilla signature"] if ff else []), rows))
     shipped = [e["name"] or e["folder"] for e in exts
                if e.get("node_modules") and (e.get("findings") or {}).get("total")]
     if shipped:
