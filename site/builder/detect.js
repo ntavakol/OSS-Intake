@@ -173,7 +173,11 @@ function fileResult(text, ctx) {
       + `${name} --out ./reports. For the extensions a browser has installed, run oss-intake --browser chrome (or edge, `
       + "or brave) --out ./reports.");
   }
-  if (lower.endsWith(".xpi")) return no("a Firefox extension. oss-intake checks Chrome, Edge, Brave and Safari extensions, not Firefox ones yet.");
+  if (lower.endsWith(".xpi")) {
+    return no("a Firefox extension. The guided steps do not set this up yet: run oss-intake --path "
+      + `${name} --out ./reports. For the extensions Firefox has installed, run oss-intake --browser firefox `
+      + "--out ./reports.");
+  }
   if (/\.(app|appex)\/?$/.test(lower)) {
     return no(`${name}: a Mac app or a Safari extension. The guided steps do not set this up yet: run oss-intake --path `
       + `${name} --out ./reports to check the Safari extensions in it. For every app in /Applications, run oss-intake `
@@ -278,7 +282,9 @@ function fromUrl(url, ctx) {
       + "~/.vscode/extensions.");
   }
   if (host === "addons.mozilla.org") {
-    return no("a Firefox extension. oss-intake checks Chrome, Edge, Brave and Safari extensions, not Firefox ones yet.");
+    return no("a Firefox extension. This page does not download anything. To check what Firefox has installed, run "
+      + "oss-intake --browser firefox --out ./reports; for a .xpi file you have saved, run oss-intake --path "
+      + "followed by the file's path.");
   }
   if (["chromewebstore.google.com", "chrome.google.com", "microsoftedge.microsoft.com"].includes(host)) {
     const browser = host === "microsoftedge.microsoft.com" ? "edge" : "chrome (or brave)";
