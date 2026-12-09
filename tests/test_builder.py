@@ -393,6 +393,31 @@ def test_each_kind_caution_is_a_gate_that_can_only_fail(rule, tmp_path, capsys):
     assert code == cli.EXIT_ERROR and rule["cli_says"] in err, err
 
 
+@pytest.mark.parametrize("args", json.loads((ROOT / "tests" / "fixtures" / "builder_accepted.json").read_text(
+    encoding="utf-8"))["commands"], ids=lambda a: " ".join(a[:3]))
+def test_commands_the_builder_must_accept_pass_the_clis_checks(args, tmp_path, capsys, monkeypatch):
+    """The CLI's side of builder_accepted.json: none of these gets the message of any rules.json rule (the Node
+    tests check the builder raises no problem for them)."""
+    from oss_intake import browserext
+
+    from .conftest import FakeHttp
+    from .test_browserext import ID_A, MV3, profile
+
+    prof = profile(tmp_path, {ID_A: MV3})
+    monkeypatch.setattr(browserext, "profile_dir", lambda name: prof)
+    f = tmp_path / "exists.json"
+    f.write_text("{}", encoding="utf-8")
+    argv = [a.replace("{out}", str(tmp_path / "out")).replace("{file}", str(f)) for a in args]
+    monkeypatch.setattr(scanning, "find_executable", lambda *a, **k: (_ for _ in ()).throw(cli.ScannerError("stop")))
+    try:
+        cli.main(["scan", *argv], http=FakeHttp())
+    except Exception:  # noqa: BLE001, S110 - past validation (the stand-in network, no scanner) is not checked here
+        pass
+    err = capsys.readouterr().err
+    for rule in _load("rules.json")["rules"]:
+        assert rule["message"] not in err, (rule["id"], err)
+
+
 def test_admin_guide_commands_parse():
     """Every command in docs/admin-guide.md is one the CLI's parser accepts (the Node tests check each one is
     what the builder makes from the link above it)."""

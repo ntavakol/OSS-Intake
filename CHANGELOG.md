@@ -5,6 +5,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- The command builder no longer refuses `--fail-on`, `--from-trivy-json` or `--from-grype-json` with
+  `--extension`, `--jetbrains-plugin` or `--browser`, which oss-intake accepts.
+
 ### Changed
 
 - The admin guide covers JetBrains plugins and browser extensions (Chrome, Edge, Brave, Firefox and
