@@ -1,10 +1,12 @@
 // Each rules.json rule flags its own example (the example tests/test_builder.py runs through the CLI), and
 // nothing else in rules.json is malformed.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 
 import * as b from "../../site/builder/builder.js";
-import { data, groups, rules } from "./helpers.mjs";
+import { ROOT, data, groups, rules } from "./helpers.mjs";
 
 const fill = (a) => a.replaceAll("{out}", "out").replaceAll("{file}", "report.json");
 
@@ -23,6 +25,16 @@ for (const f of rules.fields) {
     for (const x of f.invalid) assert.notDeepEqual(b.fieldErrors(o, v(x), { fields: [f] }, f.command), [], x);
   });
 }
+
+test("commands the CLI accepts (builder_accepted.json) get no problem from the builder", () => {
+  // Found 9 Dec: --fail-on and --from-*-json were refused with --extension, --jetbrains-plugin and --browser,
+  // which the CLI accepts. tests/test_builder.py runs the same commands through the CLI.
+  const accepted = JSON.parse(readFileSync(join(ROOT, "tests", "fixtures", "builder_accepted.json"), "utf8"));
+  for (const args of accepted.commands) {
+    const state = b.stateFromArgs(data, "scan", args.map(fill));
+    assert.deepEqual(b.problems(data, rules, state), [], args.join(" "));
+  }
+});
 
 test("an unknown condition in rules.json is an error, not a silent no-match", () => {
   assert.throws(() => b.holds({ sett: "image" }, [], {}), /unknown condition/);

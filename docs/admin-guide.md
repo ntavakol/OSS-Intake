@@ -312,6 +312,8 @@ oss-intake --browser safari --out report-safari-extensions
 To fail when an extension is on oss-intake's known-bad list (in CI, or a script that checks machines), add
 `--fail-on malicious`:
 
+[Open this example in the builder](https://ntavakol.github.io/OSS-Intake/builder/#view=form&cmd=scan&browser=chrome&out=report-chrome-extensions&fail_on=malicious)
+
 ```bash
 oss-intake --browser chrome --out report-chrome-extensions --fail-on malicious
 ```

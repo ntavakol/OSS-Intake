@@ -1,0 +1,11 @@
+{
+  "about": "Commands the CLI accepts that a builder rule must not refuse. tests/test_builder.py runs each through the CLI (none may get a rules.json message); tests/builder/rules.test.mjs checks the builder raises no problem for any. Found 9 Dec: --fail-on and --from-*-json were refused with --extension, --jetbrains-plugin and --browser.",
+  "commands": [
+    ["--extension", "ms-python.python@2026.1.0", "--fail-on", "malicious", "--out", "{out}"],
+    ["--jetbrains-plugin", "mobi.hsz.idea.gitignore@4.5.7", "--fail-on", "high", "--out", "{out}"],
+    ["--browser", "chrome", "--fail-on", "malicious", "--out", "{out}"],
+    ["--extension", "ms-python.python@2026.1.0", "--from-trivy-json", "{file}", "--out", "{out}"],
+    ["--jetbrains-plugin", "mobi.hsz.idea.gitignore@4.5.7", "--from-grype-json", "{file}", "--out", "{out}"],
+    ["--browser", "chrome", "--from-trivy-json", "{file}", "--out", "{out}"]
+  ]
+}

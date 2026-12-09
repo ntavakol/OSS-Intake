@@ -1789,7 +1789,10 @@
      {
       "none": [
        "image",
-       "path"
+       "path",
+       "extension",
+       "jetbrains_plugin",
+       "browser"
       ]
      }
     ]
@@ -1912,7 +1915,10 @@
       "none": [
        "image",
        "path",
-       "package"
+       "package",
+       "extension",
+       "jetbrains_plugin",
+       "browser"
       ]
      }
     ]
