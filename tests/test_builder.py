@@ -405,6 +405,21 @@ def test_admin_guide_commands_parse():
         cli.build_parser().parse_args(["scan", *shlex.split(c)[1:]])
 
 
+def test_admin_guide_covers_every_browser_and_jetbrains_plugins():
+    """The admin guide fell behind the browsers --browser takes (it said Firefox was not checked after it was): each
+    choice, and --jetbrains-plugin, must appear in it."""
+    path = ROOT / "docs" / "admin-guide.md"
+    if not path.exists():
+        pytest.skip("docs are not in the sdist")
+    text = path.read_text(encoding="utf-8")
+    browser = next(a for a in cli.build_parser()._subparsers._group_actions[0].choices["scan"]._actions
+                   if "--browser" in a.option_strings)
+    missing = [c for c in browser.choices if f"--browser {c}" not in text and f"`{c}`" not in text]
+    assert not missing, f"docs/admin-guide.md does not mention --browser {', '.join(missing)}"
+    assert "--jetbrains-plugin" in text
+    assert "not checked yet" not in text
+
+
 def test_paste_box_results_are_valid_cli_input():
     """Every package, image and repository the builder's paste box produces (tests/fixtures/detect_cases.json,
     checked against detect.js under Node) is accepted by the CLI's own validation."""

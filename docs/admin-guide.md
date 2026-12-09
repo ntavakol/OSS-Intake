@@ -13,6 +13,8 @@ For every option and how the numbers are worked out, see the [guide](guide.md).
 - [Check a project's dependencies (a lockfile)](#check-a-projects-dependencies-a-lockfile)
 - [Check a file you downloaded or built](#check-a-file-you-downloaded-or-built)
 - [Check VS Code extensions](#check-vs-code-extensions)
+- [Check JetBrains plugins](#check-jetbrains-plugins)
+- [Check browser extensions](#check-browser-extensions)
 - [Check an SBOM or a package list](#check-an-sbom-or-a-package-list)
 - [Check a few packages by name](#check-a-few-packages-by-name)
 - [Check a GitHub project's health](#check-a-github-projects-health)
@@ -67,10 +69,10 @@ GitHub project or a container image?". When it cannot help, it says why and what
 - `package.json` or `build.gradle`: these list ranges, so it tells you which lockfile to check instead;
 - a VS Code Marketplace link: the page downloads nothing, so it says how to get the `.vsix` without installing
   (Download VSIX in VS Code), or to paste `~/.vscode/extensions` for everything installed;
-- a browser extension: the guided steps do not set it up yet, so it gives the command to run instead
-  (`oss-intake --path` with a `.crx`, or `oss-intake --browser chrome` for what a browser has installed); a store
-  link gets the same advice, as neither the page nor oss-intake downloads from a store. Firefox extensions are
-  not checked yet.
+- a browser extension (a `.crx`, a `.xpi`, a Mac `.app` or `.appex`, or a store link): the guided steps do not
+  set it up yet, so it gives the command to run instead, as in
+  [Check browser extensions](#check-browser-extensions). A store link gets the same advice, as neither the page
+  nor oss-intake downloads from a store.
 
 ## Check a container image
 
@@ -208,6 +210,143 @@ oss-intake --path ~/.vscode/extensions --out report-vscode-extensions --fail-on 
 
 VS Code itself disables extensions Microsoft has found to be malicious, but not those removed for other reasons,
 and Cursor, VSCodium and a `.vsix` installed by hand do not get that, which is where this check matters most.
+
+## Check JetBrains plugins
+
+**When:** before you install a plugin in IntelliJ IDEA, PyCharm or another JetBrains IDE, or to check every plugin
+an IDE already has.
+
+**You need:** Trivy, and the plugin: its ID and version on the JetBrains Marketplace, a plugin file (`.zip` or
+`.jar`), or an IDE's plugins folder (on macOS `~/Library/Application Support/JetBrains/<product><version>/plugins`,
+on Windows `%APPDATA%\JetBrains\<product><version>\plugins`, on Linux `~/.local/share/JetBrains/<product><version>`).
+The ID is on the plugin's Marketplace page. Nothing in a plugin is run. To check the Marketplace's signature on a
+plugin file, install the `signatures` extra (with pipx, `pipx inject oss-intake cryptography`).
+
+The guided steps do not set up JetBrains plugins yet. Use the commands below, or open one with its link: it opens
+in the builder's **All options** view, where you can change the names and copy.
+
+To check a plugin before you install it, by its Marketplace ID and version (oss-intake downloads that one file,
+checks its signature, and removes it after the run):
+
+[Open this example in the builder](https://ntavakol.github.io/OSS-Intake/builder/#view=form&cmd=scan&jetbrains_plugin=mobi.hsz.idea.gitignore%404.5.7&out=report-jetbrains-plugin)
+
+```bash
+oss-intake --jetbrains-plugin mobi.hsz.idea.gitignore@4.5.7 --out report-jetbrains-plugin
+```
+
+To check every plugin an IDE has installed (here IntelliJ IDEA 2026.2 on macOS):
+
+[Open this example in the builder](https://ntavakol.github.io/OSS-Intake/builder/#view=form&cmd=scan&path=%7E%2FLibrary%2FApplication%20Support%2FJetBrains%2FIntelliJIdea2026.2%2Fplugins&out=report-jetbrains-plugins)
+
+```bash
+oss-intake --path ~/'Library/Application Support/JetBrains/IntelliJIdea2026.2/plugins' --out report-jetbrains-plugins
+```
+
+**Read the result:** the JetBrains plugins section of `report.html` has one row per plugin:
+
+- Marketplace: whether the Marketplace lists it, and whether it has blocked it. A blocked plugin leads the report:
+  remove it. A plugin the Marketplace does not list (one from a private repository, say) is named, not counted as a
+  problem.
+- Vendor verified and Version published: whether the Marketplace has verified the vendor, and when this version
+  came out. A version published days ago deserves a closer look before it goes on every machine.
+- Signature: the Marketplace's signature, checked as the IDE checks it. "DOES NOT MATCH" leads the report: the file
+  was changed after the Marketplace signed it, so do not install it. An installed plugin the IDE unpacked has lost
+  its signature, and shows as unpacked.
+- Findings: the vulnerabilities in the libraries the plugin bundles, counted against it.
+
+## Check browser extensions
+
+**When:** before you install an extension someone recommends or sends you, to check what a browser on this machine
+already has, or to check an extension's update before it reaches everyone. This works for Chrome, Edge, Brave,
+Firefox and Safari.
+
+**You need:** Trivy (for the packages an extension ships), and one of:
+
+| To check | Give |
+|---|---|
+| What Chrome, Edge or Brave has installed | `--browser chrome` (or `edge`, `brave`); add `--browser-extension` and the ID from the browser's extensions page for one |
+| What Firefox has installed | `--browser firefox`; add `--browser-extension` and the add-on ID for one |
+| The Safari extensions in your apps (macOS) | `--browser safari` for the apps in `/Applications`, or `--path` to one `.app` |
+| A file someone sent you | `--path` to the `.crx` (Chrome, Edge, Brave) or `.xpi` (Firefox) |
+| An extension you are building | `--path` to its folder (the one with `manifest.json`) |
+
+Nothing in an extension is installed or run, and only the profile's extensions folder is read (for Firefox, four
+fields of `extensions.json` too: each add-on's ID, whether it is turned on, its signed state and where it was
+installed from): settings, history and the
+extensions' stored data are never opened. To check signatures (Chromium's on a `.crx`, Mozilla's on a `.xpi`),
+install the `signatures` extra (with pipx, `pipx inject oss-intake cryptography`). Safari's signatures are checked
+with Apple's own tools on a Mac, with nothing to install.
+
+On macOS, a browser's profile is another app's data, and the terminal may need Full Disk Access to read it
+(System Settings > Privacy & Security > Full Disk Access: add your terminal and restart it). Without it, oss-intake
+stops with "could not be read: permission denied" rather than reporting an empty profile. You can turn the access off
+again when you are done. `--browser safari` reads only `/Applications` and does not need it.
+
+The guided steps do not set up browser extensions yet. Use the commands below, or open one with its link: it opens
+in the builder's **All options** view, where you can change the names and copy.
+
+Every extension Chrome has installed:
+
+[Open this example in the builder](https://ntavakol.github.io/OSS-Intake/builder/#view=form&cmd=scan&browser=chrome&out=report-chrome-extensions)
+
+```bash
+oss-intake --browser chrome --out report-chrome-extensions
+```
+
+Every extension Firefox has installed, from the profile Firefox opens:
+
+[Open this example in the builder](https://ntavakol.github.io/OSS-Intake/builder/#view=form&cmd=scan&browser=firefox&out=report-firefox-extensions)
+
+```bash
+oss-intake --browser firefox --out report-firefox-extensions
+```
+
+The Safari extensions in the apps in `/Applications`:
+
+[Open this example in the builder](https://ntavakol.github.io/OSS-Intake/builder/#view=form&cmd=scan&browser=safari&out=report-safari-extensions)
+
+```bash
+oss-intake --browser safari --out report-safari-extensions
+```
+
+To fail when an extension is on oss-intake's known-bad list (in CI, or a script that checks machines), add
+`--fail-on malicious`:
+
+```bash
+oss-intake --browser chrome --out report-chrome-extensions --fail-on malicious
+```
+
+**Read the result:** the browser extensions section of `report.html` has one row per extension, then tables of
+the details:
+
+- Known-bad list: an extension listed there, by its ID and version, leads the report and fails
+  `--fail-on malicious`: remove it, and treat machines that ran it as compromised.
+- Permissions asked for: how many are graded high (such as access to every site, cookies, debugger, native
+  messaging) and medium (such as tabs, history, listed sites). The permissions table says what each one allows.
+  Read them against what the extension is for: a colour picker that asks to read every site is a question to ask.
+- Signals: what its manifest and code show, each with the file and line, such as code built from text (`eval`),
+  scripts loaded from the internet, obfuscated code, or an update address that is not the store's. These are
+  reasons to read the code, not verdicts.
+- Signature: for a `.crx`, the "CRX signature" line under the table (whether Chromium's checks pass, and whether
+  the Chrome Web Store signed it too); for Firefox, the Mozilla signature column ("verified: signed by Mozilla"
+  is what release Firefox requires); for Safari, the Signed as column (Mac App Store, Developer ID, Apple, ad
+  hoc or unsigned). A signature that does not verify leads the report: the files were changed after signing.
+  Installed Chrome, Edge and Brave extensions are kept unpacked, so they have no signature to check.
+- Turned on (Firefox): whether Firefox has the extension turned on. A turned-off extension is still on the machine.
+- Findings: vulnerabilities in the packages the extension ships. Most extensions copy libraries in as plain files,
+  which the scanners do not recognise, and the report says so: no findings then does not mean none.
+
+Every Safari extension also ships native code with its app, which oss-intake does not assess; the report says so.
+
+Most compromised extensions arrive as an update to one people already trust. To check an update before you let it
+through, keep the version you approved (a store serves only the latest) and compare: `--fail-on permission-drift`
+fails when the update asks for more permissions or sites, or changes where it updates from.
+
+[Open this example in the builder](https://ntavakol.github.io/OSS-Intake/builder/#view=form&cmd=scan&path=%7E%2FDownloads%2Fextension-new.xpi&compare_with=%7E%2FDownloads%2Fextension-approved.xpi&out=report-extension-update&fail_on=permission-drift)
+
+```bash
+oss-intake --path ~/Downloads/extension-new.xpi --out report-extension-update --compare-with ~/Downloads/extension-approved.xpi --fail-on permission-drift
+```
 
 ## Check an SBOM or a package list
 

@@ -5,6 +5,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- The admin guide covers JetBrains plugins and browser extensions (Chrome, Edge, Brave, Firefox and
+  Safari), and no longer says Firefox extensions are not checked.
+
 ## [0.24.0] - 2026-12-08
 
 Firefox and Safari extensions join Chrome, Edge and Brave. For Firefox, Mozilla's signature on each `.xpi` is
