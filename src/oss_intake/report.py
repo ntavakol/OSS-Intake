@@ -321,6 +321,8 @@ def browser_section(a: dict) -> tuple[str, list] | None:
     kb = info.get("known_bad_list") or {}
     if info.get("family") == "safari":
         return _safari_section(info, exts, kb)
+    if info.get("listed_only"):
+        return _fleet_section(info, exts, kb)
     where = f" in {info['browser']}'s default profile" if info.get("browser") else ""
     ff = info.get("family") == "firefox"
     family = ("Firefox. Firefox still runs Manifest V2, so V2 is not flagged. Which are turned on comes from the "
@@ -387,6 +389,71 @@ def browser_section(a: dict) -> tuple[str, list] | None:
         blocks.append(("table", ["Extension", "Permission", "Kind", "Grade", "What it allows"], perms[:1000]))
     blocks += _signal_blocks(exts) + _change_blocks(info.get("changes") or {}) + _unmatched_blocks(info)
     return f"Browser extensions ({len(exts)})", blocks
+
+
+BROWSER_NAMES = {"chrome": "Chrome", "edge": "Edge", "brave": "Brave", "firefox": "Firefox", "safari": "Safari"}
+
+
+def _machines(names: list) -> str:
+    return f"{len(names)}: " + ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
+
+
+def _fleet_section(info: dict, exts: list, kb: dict) -> tuple[str, list]:
+    """Browser extensions an SBOM lists (osquery's browser tables): one row per browser, ID and version, with the
+    machines that have it."""
+    shown = [e for e in exts if not e.get("counted_only")]
+    other = [e for e in exts if e.get("counted_only")]
+    blocks: list = [("p", f"{len(shown)} browser extension version{'s' if len(shown) != 1 else ''} across the "
+                          "machines, as osquery listed them. For Chrome, Edge and Brave, each manifest osquery read "
+                          "is graded as a file's would be; osquery gives no manifest for Firefox and Safari "
+                          "extensions, so those are checked by ID and version only. The extensions' files are not "
+                          "seen: no code signals, no signatures, and no findings of their own. Whether an extension "
+                          "is turned on comes from osquery, which does not record it for every browser."),
+                    ("p", f"Known-bad list: {kb.get('entries', 0)} browser extension entr"
+                          f"{'y' if kb.get('entries') == 1 else 'ies'} (list of {kb.get('updated') or 'unknown date'})"
+                          ", checked for every extension, whatever its kind.")]
+    rows = []
+    for e in shown[:500]:
+        hit = e.get("known_bad")
+        counts = {t: sum(1 for x in e["permissions"] if x["tier"] == t and not x["optional"]) for t in
+                  ("high", "medium")}
+        graded = ({"graded": (f"{counts['high']} high, {counts['medium']} medium"
+                             if counts["high"] or counts["medium"] else "none high or medium"),
+                  "unreadable": "not graded: the manifest could not be read",
+                  "not given": "not graded: no manifest from osquery"}[e["manifest"]])
+        on, off = e.get("on") or [], e.get("off") or []
+        turned = (f"on {len(on)}, off {len(off)}" if on or off else "not recorded")
+        rows.append([e["name"] or e["id"], BROWSER_NAMES.get(e["browser"], e["browser"]), e["id"], e["version"],
+                     _machines(e["systems"]), turned, f"LISTED: {hit['note']}" if hit else "not listed", graded,
+                     e.get("update_source", "")])
+    blocks.append(("table", ["Extension", "Browser", "ID", "Version", "Machines", "Turned on", "Known-bad list",
+                             "Permissions asked for", "Updates from"], rows))
+    if other:
+        kinds: dict[str, int] = {}
+        for e in other:
+            k = "built into Firefox" if e.get("built_in") else e.get("addon_type") or "other"
+            kinds[k] = kinds.get(k, 0) + 1
+        blocks.append(("p", "Firefox add-ons that are not extensions, counted and not listed (none is on the "
+                            "known-bad list; themes, dictionaries and language packs hold no code that runs): "
+                            + ", ".join(f"{n} {k}" for k, n in sorted(kinds.items())) + "."))
+    perms = [[e["name"] or e["id"], p["name"] + (" (optional)" if p["optional"] else ""),
+              "site access" if p["kind"] == "site" else "permission", p["tier"], p["why"]]
+             for e in shown for p in e["permissions"] if p["tier"] in ("high", "medium", "not graded")]
+    if perms:
+        blocks.append(("p", "High and medium permissions, and any oss-intake does not grade. An optional permission "
+                            "is asked for only when the extension needs it, and the user is asked first."))
+        blocks.append(("table", ["Extension", "Permission", "Kind", "Grade", "What it allows"], perms[:1000]))
+    sigs = [[e["name"] or e["id"], s["title"], s["tier"], s["detail"] or ""] for e in shown for s in e["signals"]]
+    if sigs:
+        blocks.append(("p", "Signals in the manifests, as osquery read them."))
+        blocks.append(("table", ["Extension", "Signal", "Grade", "Detail"], sigs[:1000]))
+    macs = info.get("macs_without") or []
+    if macs:
+        blocks.append(("p", f"{len(macs)} Mac{'s list' if len(macs) != 1 else ' lists'} no browser extensions "
+                            f"({_machines(macs)}). osquery returns none, not an error, when osqueryd may not read "
+                            "the browser profiles: on macOS it needs Full Disk Access. These are not known to have "
+                            "none."))
+    return f"Browser extensions ({len(shown)})", blocks
 
 
 def _seen(s: dict) -> str:

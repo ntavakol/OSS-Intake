@@ -35,7 +35,6 @@ does once running is behaviour analysis, which belongs to Ashprint, a separate p
 - Downloading an extension by its store ID.
 - Store metadata: owner changes, ratings, removal from the store.
 - Lookalike extensions: names and icons that copy a known extension's.
-- A fleet view: osquery's `chrome_extensions` table, as the osquery collector already does for VS Code.
 - Installed extensions: check their files against the store-signed `_metadata/verified_contents.json`, to see
   whether they were changed after install.
 - JavaScript libraries copied in as plain files (such as `jquery.min.js`): recognise them by their banner and

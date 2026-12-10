@@ -5,6 +5,15 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Browser extensions across many machines, from osquery: the osquery collector and its query pack read
+  `chrome_extensions` (Chrome, Edge and Brave, with each manifest), `firefox_addons` and `safari_extensions`
+  for every user. oss-intake lists each extension version once with the machines that have it, checks it
+  against the known-bad list (`--fail-on malicious`), and grades each Chromium manifest's permissions and
+  set-up. On macOS, osquery returns no rows without Full Disk Access, so a Mac that lists no browser
+  extensions while others do is named, not counted as clean.
+
 ### Fixed
 
 - The command builder no longer refuses `--fail-on`, `--from-trivy-json` or `--from-grype-json` with

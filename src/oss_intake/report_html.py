@@ -177,9 +177,10 @@ def _tiles(a: dict) -> str:
                      else ("n", "Removed extensions", "not checked", ext["removed_list"]["detail"]))
     be = a.get("browser_extensions")
     if be:
-        bad = sum(1 for e in be["extensions"] if e.get("known_bad"))
-        high = sum(1 for e in be["extensions"] if e.get("tier") == "high")
-        n = len(be["extensions"])
+        shown = [e for e in be["extensions"] if not e.get("counted_only")]
+        bad = sum(1 for e in shown if e.get("known_bad"))
+        high = sum(1 for e in shown if e.get("tier") == "high")
+        n = len(shown)
         tiles.append(("c", "Known-bad extensions", str(bad), "on the known-bad list: remove") if bad
                      else ("a", "Browser extensions", str(high), f"of {n} ask for high-grade access") if high
                      else ("g", "Browser extensions", str(n), "none asks for high-grade access"))

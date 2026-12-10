@@ -500,7 +500,7 @@ def _document(args, net, findings: list, all_findings: list, as_of: datetime, sc
         vscode.attribute(args.extension_info, findings)
     if getattr(args, "plugin_info", None):
         jetbrains.attribute(args.plugin_info, findings)
-    if getattr(args, "browser_info", None):
+    if getattr(args, "browser_info", None) and not args.browser_info.get("listed_only"):
         browserext.attribute(args.browser_info, findings)
     assessment = {
         "tool": {"name": "oss-intake", "version": __version__},

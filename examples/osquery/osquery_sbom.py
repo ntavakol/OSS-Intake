@@ -11,7 +11,8 @@ Three ways in:
   python3 osquery_sbom.py --out sboms --json saved.json  a saved {"query name": [rows]} object, one host
 
 Tables read: deb_packages, rpm_packages, python_packages, npm_packages, homebrew_packages,
-chocolatey_packages and vscode_extensions, with os_version for the distro. Query names say which table a
+chocolatey_packages, vscode_extensions, and the browser tables chrome_extensions, firefox_addons and
+safari_extensions, with os_version for the distro. Query names say which table a
 result came from: "deb_packages", "pack/oss-intake/python_packages_app" and "oss_intake_npm_packages" all work.
 
 What osquery does not see, and what oss-intake cannot check, is said rather than dropped:
@@ -24,6 +25,12 @@ What osquery does not see, and what oss-intake cannot check, is said rather than
   - VS Code extensions (and those of Cursor, VSCodium, Windsurf and the other editors osquery reads) are
     written as pkg:vscode-extension/publisher/name@version; oss-intake checks them against the VS Code
     Marketplace removal list and Open VSX by ID and version, not their files.
+  - Browser extensions (Chrome, Edge and Brave; Firefox; Safari) have no purl oss-intake can check; they are
+    written with oss-intake:browser properties (browser, ID, and for Chromium the manifest osquery read), and
+    oss-intake checks them against its known-bad list and grades what each manifest asks for. Extensions of
+    other Chromium browsers osquery reads (Opera, Vivaldi, Arc and others) are listed as not checked.
+  - On macOS, osquery returns no rows, not an error, for a browser profile it may not read: osqueryd needs
+    Full Disk Access. The platform is written in the SBOM so oss-intake can say so.
 
 Home folders are shortened (/Users/alex/app -> ~/app) so user names in paths do not reach reports. The host
 name is osquery's hostname, or --host to set your own; host names often carry a user name (Alexs-MacBook-Pro).
@@ -45,7 +52,8 @@ from urllib.parse import quote
 
 TOOL_VERSION = "1"
 TABLES = ("deb_packages", "rpm_packages", "python_packages", "npm_packages", "homebrew_packages",
-          "chocolatey_packages", "vscode_extensions", "os_version", "system_info")
+          "chocolatey_packages", "vscode_extensions", "chrome_extensions", "firefox_addons", "safari_extensions",
+          "os_version", "system_info")
 QUERIES = {
     "os_version": "SELECT name, version, major, minor, platform, platform_like, codename FROM os_version",
     "system_info": "SELECT hostname FROM system_info",
@@ -57,7 +65,18 @@ QUERIES = {
     "chocolatey_packages": "SELECT name, version FROM chocolatey_packages",
     # name is the extension's ID, publisher.name (ms-python.python); every user's editors.
     "vscode_extensions": "SELECT e.name, e.version FROM users CROSS JOIN vscode_extensions e USING (uid)",
+    # manifest_json is a hidden column: named, not in SELECT *. osquery writes every value in it as text.
+    "chrome_extensions": "SELECT e.browser_type, e.identifier, e.referenced_identifier, e.name, e.version, "
+                         "e.update_url, e.from_webstore, e.state, e.manifest_hash, e.manifest_json "
+                         "FROM users CROSS JOIN chrome_extensions e USING (uid)",
+    "firefox_addons": "SELECT a.identifier, a.name, a.version, a.type, a.active, a.disabled, a.location, "
+                      "a.source_url FROM users CROSS JOIN firefox_addons a USING (uid)",
+    "safari_extensions": "SELECT s.identifier, s.name, s.version FROM users CROSS JOIN safari_extensions s "
+                         "USING (uid)",
 }
+# The Chromium browsers oss-intake checks (osquery's browser_type); the others it reads are listed as not checked.
+CHROMIUM = ("chrome", "edge", "brave")
+MAX_MANIFEST = 512 * 1024  # characters; a larger manifest is left out, and the note says so
 _EXT_ID = re.compile(r"^(?P<ns>[A-Za-z0-9][\w-]*)\.(?P<name>[A-Za-z0-9][\w.-]*)$")
 NOT_CHECKED = {
     "homebrew_packages": "Homebrew: no advisory database covers Homebrew formulae or casks (OSV, Trivy and Grype "
@@ -91,7 +110,8 @@ def table_of(query_name: str) -> str | None:
             return t
     short = {"os": "os_version", "deb": "deb_packages", "rpm": "rpm_packages", "python": "python_packages",
              "npm": "npm_packages", "homebrew": "homebrew_packages", "chocolatey": "chocolatey_packages",
-             "vscode": "vscode_extensions"}
+             "vscode": "vscode_extensions", "chrome": "chrome_extensions", "firefox": "firefox_addons",
+             "safari": "safari_extensions"}
     return short.get(name)
 
 
@@ -344,6 +364,8 @@ def components(tables: dict[str, list[dict]]) -> tuple[list[dict], list[str]]:
             odd += 1
     if odd:
         notes.append(f"{odd} VS Code extension row(s) without a publisher.name ID and a version were left out")
+    for c in browser_components(tables, notes):
+        add(c)
     for table in ("homebrew_packages", "chocolatey_packages"):
         for r in tables.get(table, []):
             name, version = str(r.get("name", "")), str(r.get("version", ""))
@@ -352,8 +374,70 @@ def components(tables: dict[str, list[dict]]) -> tuple[list[dict], list[str]]:
     return out, notes
 
 
+def _yes_no(value: object, yes: str, no: str) -> str:
+    v = str(value if value is not None else "").strip().lower()
+    return "yes" if v == yes else "no" if v == no else ""
+
+
+def browser_components(tables: dict[str, list[dict]], notes: list[str]) -> list[dict]:
+    """Browser extensions, as components without a purl described by oss-intake:browser properties. osquery's
+    state and from_webstore columns are empty when it does not find the extension in the profile's settings (as
+    with current Chrome), so on or off and from the store are written only when osquery gave them."""
+    out: list[dict] = []
+    other: dict[str, int] = {}
+    big = 0
+    for r in tables.get("chrome_extensions", []):
+        kind = str(r.get("browser_type") or "").strip().lower()
+        ident = str(r.get("identifier") or r.get("referenced_identifier") or "").strip()
+        name, version = str(r.get("name") or "").strip(), str(r.get("version") or "").strip()
+        if not ident:
+            continue
+        if kind not in CHROMIUM:
+            other[kind or "unnamed"] = other.get(kind or "unnamed", 0) + 1
+            out.append(_component(name or ident, version, None, {
+                "oss-intake:not-checked": f"an extension of {kind or 'a Chromium browser osquery did not name'}: "
+                                          "oss-intake checks Chrome, Edge and Brave extensions"}))
+            continue
+        props = {"oss-intake:browser": kind, "oss-intake:browser-extension-id": ident,
+                 "oss-intake:turned-on": _yes_no(r.get("state"), "1", "0"),
+                 "oss-intake:from-store": _yes_no(r.get("from_webstore"), "true", "false"),
+                 "oss-intake:update-url": str(r.get("update_url") or "").strip()[:300],
+                 "oss-intake:manifest-sha256": str(r.get("manifest_hash") or "").strip().lower()[:64]}
+        manifest = str(r.get("manifest_json") or "").strip()
+        if len(manifest) > MAX_MANIFEST:
+            big += 1
+        elif manifest:
+            props["oss-intake:manifest"] = manifest
+        out.append(_component(name or ident, version, None, {k: v for k, v in props.items() if v}))
+    for r in tables.get("firefox_addons", []):
+        ident = str(r.get("identifier") or "").strip()
+        if not ident:
+            continue
+        on = "no" if _yes_no(r.get("disabled"), "1", "0") == "yes" else _yes_no(r.get("active"), "1", "0")
+        props = {"oss-intake:browser": "firefox", "oss-intake:browser-extension-id": ident,
+                 "oss-intake:turned-on": on,
+                 "oss-intake:addon-type": str(r.get("type") or "").strip().lower()[:40],
+                 "oss-intake:addon-location": str(r.get("location") or "").strip()[:60],
+                 "oss-intake:source-url": str(r.get("source_url") or "").strip()[:300]}
+        out.append(_component(str(r.get("name") or "").strip() or ident, str(r.get("version") or "").strip(),
+                              None, {k: v for k, v in props.items() if v}))
+    for r in tables.get("safari_extensions", []):
+        ident = str(r.get("identifier") or "").strip()
+        if ident:
+            out.append(_component(str(r.get("name") or "").strip() or ident, str(r.get("version") or "").strip(),
+                                  None, {"oss-intake:browser": "safari", "oss-intake:browser-extension-id": ident}))
+    if other:
+        notes.append("extensions of browsers oss-intake does not check, listed as not checked: "
+                     + ", ".join(f"{n} {k}" for k, n in sorted(other.items())))
+    if big:
+        notes.append(f"{big} browser extension manifest(s) over {MAX_MANIFEST // 1024} KB left out: those "
+                     "extensions are checked by ID only")
+    return out
+
+
 def sbom(host: str, tables: dict[str, list[dict]]) -> tuple[dict, list[str]]:
     comps, notes = components(tables)
+    platform, _ = _distro(tables.get("os_version", []))
     doc = {
         "bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1,
         "metadata": {
@@ -361,6 +445,9 @@ def sbom(host: str, tables: dict[str, list[dict]]) -> tuple[dict, list[str]]:
             "tools": {"components": [{"type": "application", "name": "oss-intake osquery collector",
                                       "version": TOOL_VERSION}]},
             "component": {"type": "device", "name": host},
+            # oss-intake reads this to say that a Mac listing no browser extensions may be one osquery could
+            # not read (no Full Disk Access).
+            **({"properties": [{"name": "oss-intake:platform", "value": platform}]} if platform else {}),
         },
         "components": comps,
     }

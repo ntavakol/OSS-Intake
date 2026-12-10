@@ -19,6 +19,15 @@ removal list and looked up on Open VSX instead (vscode.assess_listed), for each 
 Two CycloneDX component properties are read, so a collector (examples/osquery) can say more than a purl does:
   oss-intake:not-checked     why a component without a purl cannot be checked (a Homebrew formula, the OS)
   oss-intake:label:<key>     a label for the package, e.g. oss-intake:label:location = ~/app/.venv
+
+A browser extension (from the osquery collector's chrome_extensions, firefox_addons and safari_extensions) has
+no purl oss-intake can check. It is a component with oss-intake:browser (chrome, edge, brave, firefox or safari)
+and oss-intake:browser-extension-id, and may carry oss-intake:manifest (the manifest osquery read, Chromium
+only), oss-intake:manifest-sha256, oss-intake:turned-on and oss-intake:from-store (yes or no),
+oss-intake:update-url, and for Firefox oss-intake:addon-type, oss-intake:addon-location and
+oss-intake:source-url. They are gathered by browser, ID, version and manifest, with the systems that have each
+(browserext.assess_listed). The SBOM's metadata property oss-intake:platform (darwin) says a system is a Mac,
+where osquery returns no browser extensions at all when it may not read the profiles.
 """
 
 from __future__ import annotations
@@ -47,6 +56,12 @@ _EXT_NS = re.compile(r"^[A-Za-z0-9][\w-]{0,99}$")
 _EXT_NAME = re.compile(r"^[A-Za-z0-9][\w.-]{0,199}$")
 _EXT_VERSION = re.compile(r"^\d[\w.+-]{0,99}$")
 _CDX_SPECS = ("1.2", "1.3", "1.4", "1.5", "1.6", "1.7")
+BROWSER_PROP = "oss-intake:browser"
+BROWSERS = ("chrome", "edge", "brave", "firefox", "safari")
+MAX_MANIFEST = 1024 * 1024  # characters of an oss-intake:manifest property
+_CHROMIUM_ID = re.compile(r"^[a-p]{32}$")
+_SAFARI_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.-]{0,254}$")
+_PRINTABLE = re.compile(r"^[^\x00-\x1f\x7f]*$")
 
 
 def kind_of(data: object) -> str | None:
@@ -204,7 +219,10 @@ def _cyclonedx(data: dict) -> tuple[str, list[tuple[str, str, str, dict]]]:
         sup = c.get("supplier")
         supplier = (sup.get("name") if isinstance(sup, dict) else "") or c.get("publisher") or ""
         name = str(c.get("name") or "") + (f" {c.get('version')}" if c.get("version") else "")
-        out.append((str(c.get("purl") or ""), name, str(supplier), _props(c)))
+        props = _props(c)
+        if BROWSER_PROP in props:  # its name and version apart, as a browser extension's name may hold spaces
+            props["\0name"], props["\0version"] = str(c.get("name") or ""), str(c.get("version") or "")
+        out.append((str(c.get("purl") or ""), name, str(supplier), props))
     return subject, out
 
 
@@ -285,6 +303,9 @@ def read(path: Path) -> tuple[list[dict], dict, dict]:
     os_queries: dict[str, dict] = {}
     info: dict = {"files": 0, "formats": {}, "components": 0, "packages": 0, "not_checked": [], "containers": 0}
     extensions: dict[tuple[str, str], set[str]] = {}  # (_key(id), version): systems
+    browser: dict[tuple[str, str, str, str], dict] = {}  # (browser, id, version, manifest): what was seen
+    browser_systems: set[str] = set()
+    macs: set[str] = set()
     ext_shown: dict[tuple[str, str], str] = {}  # the ID as first written
     errors: list[str] = []
     for f in files_of(path):
@@ -300,10 +321,19 @@ def read(path: Path) -> tuple[list[dict], dict, dict]:
                else str(data.get("spdxVersion")))
         info["formats"][fmt] = info["formats"].get(fmt, 0) + 1
         system = subject or f.stem
+        if data["_kind"] == "cyclonedx" and _platform(data) == "darwin":
+            macs.add(system)
         for raw_purl, name, supplier, props in comps:
             info["components"] += 1
             if info["components"] > MAX_COMPONENTS:
                 raise InputError(f"more than {MAX_COMPONENTS} components; split the SBOMs into smaller sets")
+            if not raw_purl and BROWSER_PROP in props:
+                why = _browser_entry(browser, props, name, system)
+                if why:
+                    info["not_checked"].append({"component": (name or "")[:200], "system": system, "reason": why})
+                else:
+                    browser_systems.add(system)
+                continue
             if (raw_purl or "").lower().startswith("pkg:vscode-extension/"):
                 ext = _VSCODE.match(raw_purl)
                 ns, nm, ver = ((unquote(ext["ns"]), unquote(ext["name"]), unquote(ext["version"])) if ext
@@ -336,14 +366,67 @@ def read(path: Path) -> tuple[list[dict], dict, dict]:
     if errors:
         shown = "\n  ".join(errors[:20])
         raise InputError(f"{len(errors)} file(s) could not be read as SBOMs; nothing was looked up:\n  {shown}")
-    if not found and not info["not_checked"] and not extensions:
+    if not found and not info["not_checked"] and not extensions and not browser:
         raise InputError(f"{path.name} lists no components")
     info["packages"] = len(found)
     info["vscode_extensions"] = [{"id": ext_shown[(k, v)], "version": v, "systems": sorted(s)}
                                  for (k, v), s in sorted(extensions.items())]
+    info["browser_extensions"] = [{**e, "systems": sorted(e["systems"]), "on": sorted(e["on"]),
+                                   "off": sorted(e["off"]), "from_store": sorted(e["from_store"]),
+                                   "not_from_store": sorted(e["not_from_store"])}
+                                  for _, e in sorted(browser.items())]
+    # Macs that list no browser extensions, when others do: osquery returns none for a profile it may not read.
+    info["macs_without_browser_extensions"] = sorted(macs - browser_systems) if browser else []
     entries = [{"purl": p, "labels": {k: "; ".join(sorted(v)) for k, v in sorted(lb.items())}}
                for p, lb in sorted(found.items())]
     return entries, os_queries, info
+
+
+def _platform(data: dict) -> str:
+    meta = data.get("metadata")
+    props = meta.get("properties") if isinstance(meta, dict) else None
+    for p in props if isinstance(props, list) else []:
+        if isinstance(p, dict) and p.get("name") == "oss-intake:platform":
+            return str(p.get("value") or "").strip().lower()
+    return ""
+
+
+def _browser_entry(found: dict, props: dict, name: str, system: str) -> str:
+    """Add one browser extension component to found; returns why it cannot be checked, or "" when added."""
+    from .firefox import GECKO_ID_RE
+
+    kind = props.get(BROWSER_PROP, "").strip().lower()
+    ext_id = props.get("oss-intake:browser-extension-id", "").strip()
+    shown, version = props.get("\0name", name).strip(), props.get("\0version", "").strip()
+    if kind not in BROWSERS:
+        return f"a browser extension of '{kind[:40]}': oss-intake checks {', '.join(BROWSERS)}"
+    ok = {"firefox": GECKO_ID_RE, "safari": _SAFARI_ID}.get(kind, _CHROMIUM_ID).match(ext_id)
+    if not ok:
+        return f"a {kind} extension needs its ID in oss-intake:browser-extension-id"
+    manifest = props.get("oss-intake:manifest", "")
+    if len(manifest) > MAX_MANIFEST:
+        return f"its oss-intake:manifest is over {MAX_MANIFEST // 1024} KB"
+    if not (_PRINTABLE.match(shown) and _PRINTABLE.match(version)) or len(version) > 100:
+        return "its name or version holds control characters, or the version is over 100 characters"
+    digest = props.get("oss-intake:manifest-sha256", "").strip().lower()
+    key = (kind, ext_id.lower() if kind != "firefox" else ext_id, version, digest or manifest)
+    if key not in found and len(found) >= MAX_EXTENSIONS:
+        raise InputError(f"more than {MAX_EXTENSIONS} browser extension versions; split the SBOMs")
+    e = found.setdefault(key, {
+        "browser": kind, "id": ext_id, "name": shown[:200], "version": version, "manifest": manifest,
+        "update_url": props.get("oss-intake:update-url", "")[:300],
+        "addon_type": props.get("oss-intake:addon-type", "")[:40],
+        "addon_location": props.get("oss-intake:addon-location", "")[:60],
+        "source_url": props.get("oss-intake:source-url", "")[:300],
+        "systems": set(), "on": set(), "off": set(), "from_store": set(), "not_from_store": set()})
+    e["systems"].add(system)
+    on = props.get("oss-intake:turned-on", "").strip().lower()
+    if on in ("yes", "no"):
+        e["on" if on == "yes" else "off"].add(system)
+    store = props.get("oss-intake:from-store", "").strip().lower()
+    if store in ("yes", "no"):
+        e["from_store" if store == "yes" else "not_from_store"].add(system)
+    return ""
 
 
 def _label_key(key: str, file: str) -> str:

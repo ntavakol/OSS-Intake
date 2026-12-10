@@ -134,7 +134,11 @@ def write(path: Path, a: dict, rows: list[dict], s: dict) -> None:
     ext_bad = [e for e in exts if e.get("malicious")]
     ext_removed = [e for e in exts if e.get("removed") and not e.get("malicious")]
     ext_unchecked = bool(exts) and (ext.get("removed_list") or {}).get("status") != "checked"
-    s = {**s, "act_now": s["act_now"] + len(ext_bad), "malicious": s["malicious"] + len(ext_bad)}
+    # Browser extensions an SBOM lists: one on the known-bad list is an act-now item too.
+    be = a.get("browser_extensions") or {}
+    be_bad = [e for e in be.get("extensions", []) if e.get("known_bad")] if be.get("listed_only") else []
+    s = {**s, "act_now": s["act_now"] + len(ext_bad) + len(be_bad),
+         "malicious": s["malicious"] + len(ext_bad) + len(be_bad)}
     title = (packages_title(inp["packages"]) + (f" ({inp['repo']})" if inp.get("repo") else "")
              if inp.get("packages") else Path(inp.get("path") or "inventory").name)
     lead = (f"{_n(s['packages'], 'open source package', 'open source packages')} checked. "
@@ -178,6 +182,15 @@ def write(path: Path, a: dict, rows: list[dict], s: dict) -> None:
                  for e in (ext_bad + ext_removed)[:TOP]]
         parts.append(_section("VS Code extensions removed from the Marketplace", _table(
             ["Verdict", "Extension", "Systems"], erows)))
+    if be_bad:
+        brows = [[f"known-bad: {e['known_bad']['note'][:120]}",
+                  Raw(f'<span class="mono">{_e(e["id"])}</span> <span class="mono">{_e(e["version"])}</span>'
+                      f" ({_e(e['browser'])})"),
+                  ", ".join(e.get("systems", [])[:10]) + (f" and {len(e['systems']) - 10} more"
+                                                          if len(e.get("systems", [])) > 10 else "")]
+                 for e in be_bad[:TOP]]
+        parts.append(_section("Browser extensions on the known-bad list", _table(
+            ["Verdict", "Extension", "Systems"], brows)))
     upg = [["Now", s["now"][0], s["now"][1]]]
     if s["at_fix"]:
         upg.append(["After upgrading to the minimum fix versions", *s["at_fix"]])

@@ -350,6 +350,33 @@ fails when the update asks for more permissions or sites, or changes where it up
 oss-intake --path ~/Downloads/extension-new.xpi --out report-extension-update --compare-with ~/Downloads/extension-approved.xpi --fail-on permission-drift
 ```
 
+### Across many machines
+
+If your machines run [osquery](https://osquery.io), the osquery collector in the repository
+([examples/osquery](https://github.com/ntavakol/OSS-Intake/tree/main/examples/osquery), with its query pack) turns
+each machine's browser extensions into an SBOM, and oss-intake reports each extension version once, with the
+machines that have it. For Chrome, Edge and Brave it grades the manifest osquery read; for Firefox and Safari it
+checks the ID and version only, as osquery gives no manifest for them. The extensions' code is not read.
+
+On macOS, osquery needs Full Disk Access to read browser profiles, and without it returns nothing rather than an
+error, so a Mac looks as if it had no extensions. Grant it to osquery (on managed Macs, with an MDM privacy
+profile; the collector's README has the details). The report names every Mac that lists no browser extensions
+while others do, so one osquery could not read is not counted as clean.
+
+With the pack loaded and the snapshot log collected, make the SBOMs on the log server:
+
+```sh
+python3 osquery_sbom.py --out sboms --results /var/log/osquery/osqueryd.snapshots.log
+```
+
+Then check them, failing when any machine has an extension on the known-bad list:
+
+[Open this example in the builder](https://ntavakol.github.io/OSS-Intake/builder/#view=form&cmd=scan&path=sboms&out=report-fleet-extensions&fail_on=malicious)
+
+```bash
+oss-intake --path sboms --out report-fleet-extensions --fail-on malicious
+```
+
 ## Check an SBOM or a package list
 
 **When:** you want to know whether any of the software you already run is affected: from Artifactory or Nexus,
