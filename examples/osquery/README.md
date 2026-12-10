@@ -54,6 +54,9 @@ To check what the collector made of a host, open its `.cdx.json`; every componen
 | `python_packages` | PyPI | See below for the distro's own folders |
 | `npm_packages` | npm | Global packages unless folders are given |
 | `vscode_extensions` | VS Code Marketplace removal list and Open VSX, by ID and version | Every user's VS Code, Cursor, VSCodium, Windsurf and the other editors osquery reads; one removed as malware fails `--fail-on malicious`. The extensions' files are not read |
+| `chrome_extensions` | Known-bad list by ID and version; each manifest's permissions, site access and set-up, graded | Chrome, Edge and Brave, every user. The manifest comes from osquery (the hidden `manifest_json` column), so the extensions' code is not read. Other Chromium browsers osquery reads (Opera, Vivaldi, Arc and others) are listed as not checked |
+| `firefox_addons` | Known-bad list by ID and version | osquery gives no manifest, so no permissions. Themes, dictionaries, language packs and Firefox's own add-ons are counted, not listed |
+| `safari_extensions` | Known-bad list by bundle identifier and version | macOS. No manifest and no signature from osquery |
 | `homebrew_packages`, `chocolatey_packages`, `os_version` | Not checked | No advisory database covers them; listed in the report, never counted as clean |
 
 osquery has no Alpine (`apk`) table; for Alpine images use [examples/sbom](../sbom) instead.
@@ -63,6 +66,25 @@ Home folders are shortened (`/Users/alex/app` becomes `~/app`, `/root/x` becomes
 `location` label in `packages.csv`. Host names are another matter: the host name comes from osquery
 (`system_info.hostname`, or the log's `hostIdentifier`) and often carries a user name (`Alexs-MacBook-Pro`). Use
 `--host` to set your own for one machine, or `--host_identifier=uuid` for a fleet.
+
+## Browser extensions, and Full Disk Access on macOS
+
+The pack's `chrome_extensions`, `firefox_addons` and `safari_extensions` queries read every user's browser
+extensions, and the report lists each extension version once, with the machines that have it. An extension on
+oss-intake's known-bad list leads the report and fails `--fail-on malicious`.
+
+**On macOS, osqueryd needs Full Disk Access to read browser profiles.** Without it, osquery returns no rows, not an
+error, so a Mac looks as if it had no extensions. Grant it to the osquery app (`/opt/osquery/lib/osquery.app`, where
+the osquery package installs osqueryd), on managed Macs with an MDM privacy (PPPC) profile. The `safari_extensions`
+table needs it too. For a local run with `osqueryi`, the terminal running it needs Full Disk Access instead (System
+Settings > Privacy & Security > Full Disk Access), and it can be turned off again afterwards.
+
+To check a Mac, run `osqueryi "SELECT count(*) FROM chrome_extensions;"` there as the account osqueryd uses: 0 on a
+Mac that has extensions in Chrome means osquery cannot read the profiles. oss-intake also names every Mac that
+lists no browser extensions while others do, so a Mac osquery could not read is not counted as clean.
+
+osquery does not always record whether an extension is turned on: for current Chrome its `state` and
+`from_webstore` columns come back empty, and the report then says "not recorded" rather than guessing.
 
 Python packages are read for every user (`users CROSS JOIN python_packages`), which needs osquery to run as
 root or Administrator to see other users' folders. Packages that the distro itself installed, in

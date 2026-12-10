@@ -309,3 +309,209 @@ def test_vscode_extension_purls_are_checked_after_decoding_and_merged_by_id(tmp_
     assert info["vscode_extensions"] == [{"id": "MS-Python.Python", "version": "2026.1.0", "systems": ["h1", "h2"]}]
     assert len(info["not_checked"]) == 5
     assert all("needs publisher/name@version" in n["reason"] for n in info["not_checked"])
+
+
+# ------------------------------------------------------------------------------------------- browser extensions
+
+CYBERHAVEN = "pajkjnmeojmbapicmbpliphjmcekeaac"  # on the bundled known-bad list at 24.10.4
+
+
+def _browser_sbom(tmp_path, host, tables, platform="darwin"):
+    """One host's SBOM from a saved osquery result holding these tables (and os_version for the platform)."""
+    saved = tmp_path / f"{host}.json"
+    os_rows = [{"name": "x", "version": "1", "platform": platform}] if platform else []
+    saved.write_text(json.dumps({**tables, "os_version": os_rows}), encoding="utf-8")
+    out = tmp_path / "sboms"
+    assert col.main(["--json", str(saved), "--host", host, "--out", str(out)]) == 0
+    return out
+
+
+def _chrome_row(ident, version="1.0", browser="chrome", manifest=None, **kw):
+    m = manifest if manifest is not None else {"manifest_version": "3", "name": "Example", "version": version}
+    return {"browser_type": browser, "identifier": ident, "name": "Example", "version": version,
+            "update_url": "https://clients2.google.com/service/update2/crx", "from_webstore": "", "state": "",
+            "manifest_hash": "ab" * 32, "manifest_json": json.dumps(m) + "\n", **kw}
+
+
+def test_real_osqueryi_chrome_rows_are_graded_from_the_manifest_osquery_read(tmp_path):
+    """Ned's Mac, osqueryi 10 Dec (two public Chrome Web Store extensions; the manifests' key and most of Chrome
+    Remote Desktop's externally_connectable sites trimmed). osquery writes every manifest value as text, so
+    "all_frames": "true" must be read as true and "manifest_version": "3" as 3; its state and from_webstore
+    are empty for current Chrome, so turned on is not recorded rather than guessed."""
+    from oss_intake import browserext
+
+    rows = json.loads((FIX / "chrome-extensions-osqueryi.json").read_text(encoding="utf-8"))
+    out = _browser_sbom(tmp_path, "mac-test", {"chrome_extensions": rows})
+    entries, _, info = sbom.read(out)
+    assert entries == [] and [n["component"] for n in info["not_checked"]] == ["x 1"]  # the OS row
+    listed = info["browser_extensions"]
+    assert [(x["browser"], x["id"], x["version"]) for x in listed] == [
+        ("chrome", "fcoeoabgfenejglbffodgkkbkcdhcgfn", "1.0.111"),
+        ("chrome", "inomeogfingihgjfjlpeplalcfajhgai", "2.1")]
+    assert all(x["on"] == [] and x["off"] == [] and x["systems"] == ["mac-test"] for x in listed)
+    got = {e["name"]: e for e in browserext.assess_listed(listed)["extensions"]}
+    claude = got["Claude"]
+    assert claude["manifest"] == "graded" and claude["manifest_version"] == 3
+    assert claude["tier"] == "high" and claude["update_source"] == "Chrome Web Store"
+    perms = {p["name"] for p in claude["permissions"] if p["tier"] == "high"}
+    assert {"debugger", "nativeMessaging", "<all_urls>"} <= perms
+    assert "cs-all-frames" in {s["id"] for s in claude["signals"]}  # from "all_frames": "true"
+    crd = got["Chrome Remote Desktop"]
+    assert crd["manifest"] == "graded" and "nativeMessaging" in {p["name"] for p in crd["permissions"]}
+    assert not crd["known_bad"]
+
+
+@pytest.mark.parametrize("text, check", [
+    ('{"manifest_version": "3", "name": "n", "version": "1"}', lambda d: d["manifest_version"] == 3),
+    ('{"manifest_version": "2", "name": "n", "version": "1", "content_scripts": [{"all_frames": "true", '
+     '"matches": ["<all_urls>"]}]}', lambda d: d["content_scripts"][0]["all_frames"] is True),
+    ('{"manifest_version": "3", "name": "true", "version": "1"}', lambda d: d["name"] == "true"),
+    ('{"manifest_version": "3", "name": "n", "version": "1", "permissions": "", "action": ""}',
+     lambda d: d["permissions"] == ""),
+])
+def test_osquerys_manifest_text_is_read_back_as_a_manifest(text, check):
+    from oss_intake import browserext
+
+    data, _ = browserext.from_osquery(text)
+    assert check(data)
+
+
+@pytest.mark.parametrize("text", ["", "not json", "[]", '{"manifest_version": "3", "version": "1"}',
+                                  '{"manifest_version": "three", "name": "n", "version": "1"}',
+                                  '{"manifest_version": "99999", "name": "n", "version": "1"}'])
+def test_osquery_text_that_is_not_a_manifest_is_refused(text):
+    from oss_intake import browserext
+
+    assert browserext.from_osquery(text) is None
+
+
+def test_other_chromium_browsers_are_listed_as_not_checked(tmp_path):
+    out = _browser_sbom(tmp_path, "dev-01", {"chrome_extensions": [_chrome_row("a" * 32, browser="opera"),
+                                                                    _chrome_row("b" * 32, browser="edge")]})
+    _, _, info = sbom.read(out)
+    assert [x["browser"] for x in info["browser_extensions"]] == ["edge"]
+    assert [n["reason"] for n in info["not_checked"] if "of opera:" in n["reason"]] == [
+        "an extension of opera: oss-intake checks Chrome, Edge and Brave extensions"]
+
+
+def test_a_known_bad_extension_on_two_machines_fails_the_gate_and_names_both(tmp_path):
+    from oss_intake import cli
+
+    from .conftest import FakeHttp
+
+    _browser_sbom(tmp_path, "dev-01", {"chrome_extensions": [_chrome_row(CYBERHAVEN, "24.10.4"),
+                                                              _chrome_row("b" * 32, state="1")]})
+    out = _browser_sbom(tmp_path, "dev-02", {"chrome_extensions": [_chrome_row(CYBERHAVEN, "24.10.4")]},
+                        platform="ubuntu")
+    reports = tmp_path / "reports"
+    code = cli.main(["--path", str(out), "--out", str(reports), "--as-of", "2026-12-10", "--fail-on", "malicious"],
+                    http=FakeHttp())
+    assert code == cli.EXIT_THRESHOLD
+    a = json.loads((reports / "assessment.json").read_text(encoding="utf-8"))
+    assert a["warnings"][0].startswith(f"BROWSER EXTENSION ON THE KNOWN-BAD LIST: Example ({CYBERHAVEN}) 24.10.4 on "
+                                       "2 system(s): dev-01, dev-02")
+    by = {e["id"]: e for e in a["browser_extensions"]["extensions"]}
+    assert by["b" * 32]["on"] == ["dev-01"] and by["b" * 32]["systems"] == ["dev-01"]
+    md = (reports / "summary.md").read_text(encoding="utf-8")
+    assert "Browser extensions (2)" in md and "| Machines |" in md and "2: dev-01, dev-02" in md
+    html = (reports / "executive-summary.html").read_text(encoding="utf-8")
+    assert "Browser extensions on the known-bad list" in html and CYBERHAVEN in html
+    assert '<div class="k">Act now</div><div class="v">1</div>' in html
+
+
+def test_firefox_and_safari_rows_are_checked_by_id_and_non_extensions_counted(tmp_path, monkeypatch):
+    """osquery gives no manifest for Firefox or Safari: ID and version only. Themes, dictionaries and Firefox's
+    own add-ons are counted, not listed, but still looked up in the known-bad list."""
+    from oss_intake import browserext, integrity
+
+    listed_bad = integrity.load_known_bad()
+    listed_bad["firefox_extensions"] = [{"id": "theme@example.org", "name": "x", "versions": ["*"],
+                                         "reference": "https://example.org/advisory", "note": "test entry"}]
+    monkeypatch.setattr(integrity, "load_known_bad", lambda: listed_bad)
+    ff = [{"identifier": "notes@example.org", "name": "Notes", "version": "1.0", "type": "extension", "active": "1",
+           "disabled": "0", "location": "app-profile", "source_url": "https://addons.mozilla.org/firefox/x.xpi"},
+          {"identifier": "dict@example.org", "name": "Dict", "version": "1", "type": "dictionary", "active": "1",
+           "disabled": "0", "location": "app-profile", "source_url": ""},
+          {"identifier": "formautofill@mozilla.org", "name": "Form", "version": "1", "type": "extension",
+           "active": "1", "disabled": "0", "location": "app-builtin", "source_url": ""},
+          {"identifier": "theme@example.org", "name": "Theme", "version": "2", "type": "theme", "active": "0",
+           "disabled": "1", "location": "app-profile", "source_url": ""}]
+    sf = [{"identifier": "com.example.app.extension", "name": "Web", "version": "1.2"}]
+    out = _browser_sbom(tmp_path, "mac-01", {"firefox_addons": ff, "safari_extensions": sf})
+    _, _, info = sbom.read(out)
+    got = {e["id"]: e for e in browserext.assess_listed(info["browser_extensions"])["extensions"]}
+    assert got["notes@example.org"]["update_source"] == "addons.mozilla.org"
+    assert got["notes@example.org"]["on"] == ["mac-01"] and not got["notes@example.org"]["counted_only"]
+    assert got["dict@example.org"]["counted_only"] and got["formautofill@mozilla.org"]["counted_only"]
+    assert got["theme@example.org"]["known_bad"] and not got["theme@example.org"]["counted_only"]
+    assert got["theme@example.org"]["off"] == ["mac-01"]
+    assert got["com.example.app.extension"]["browser"] == "safari"
+    assert got["com.example.app.extension"]["manifest"] == "not given"
+
+
+def test_a_mac_listing_no_browser_extensions_is_named_not_counted_as_clean(tmp_path):
+    """osquery returns no rows, not an error, for a profile it may not read (no Full Disk Access): a Mac with none
+    is named, a Linux machine with none is not."""
+    from oss_intake import cli
+
+    from .conftest import FakeHttp
+
+    _browser_sbom(tmp_path, "mac-01", {"chrome_extensions": [_chrome_row("b" * 32)]})
+    _browser_sbom(tmp_path, "mac-02", {"npm_packages": [{"name": "left-pad", "version": "1.3.0",
+                                                         "directory": "/usr/lib/node_modules"}]})
+    out = _browser_sbom(tmp_path, "linux-01", {"npm_packages": [{"name": "left-pad", "version": "1.3.0",
+                                                                 "directory": "/usr/lib/node_modules"}]},
+                        platform="ubuntu")
+    _, _, info = sbom.read(out)
+    assert info["macs_without_browser_extensions"] == ["mac-02"]
+    reports = tmp_path / "reports"
+    cli.main(["--path", str(out), "--out", str(reports), "--as-of", "2026-12-10"], http=FakeHttp())
+    a = json.loads((reports / "assessment.json").read_text(encoding="utf-8"))
+    assert any(w.startswith("1 Mac(s) list no browser extensions (mac-02)") and "Full Disk Access" in w
+               for w in a["warnings"])
+
+
+@pytest.mark.parametrize("props, reason", [
+    ({"oss-intake:browser": "opera", "oss-intake:browser-extension-id": "a" * 32}, "a browser extension of 'opera'"),
+    ({"oss-intake:browser": "chrome", "oss-intake:browser-extension-id": "not-an-id"}, "needs its ID"),
+    ({"oss-intake:browser": "firefox", "oss-intake:browser-extension-id": "no-at-sign"}, "needs its ID"),
+    ({"oss-intake:browser": "chrome", "oss-intake:browser-extension-id": "a" * 32,
+      "oss-intake:manifest": "x" * (1024 * 1024 + 1)}, "over 1024 KB"),
+])
+def test_browser_components_that_cannot_be_checked_say_why(tmp_path, props, reason):
+    doc = {"bomFormat": "CycloneDX", "specVersion": "1.6", "metadata": {"component": {"name": "h"}},
+           "components": [{"type": "library", "name": "X", "version": "1",
+                           "properties": [{"name": k, "value": v} for k, v in props.items()]}]}
+    (tmp_path / "h.cdx.json").write_text(json.dumps(doc), encoding="utf-8")
+    _, _, info = sbom.read(tmp_path / "h.cdx.json")
+    assert info["browser_extensions"] == [] and reason in info["not_checked"][0]["reason"]
+
+
+def test_the_packs_browser_queries_are_the_collectors():
+    """The pack (fleets) and the collector's local run ask osquery the same questions."""
+    pack = json.loads((ROOT / "examples" / "osquery" / "oss-intake-pack.conf").read_text(encoding="utf-8"))
+    for table in ("chrome_extensions", "firefox_addons", "safari_extensions"):
+        assert pack["queries"][f"oss_intake_{table}"]["query"].rstrip(";") == col.QUERIES[table]
+    assert pack["queries"]["oss_intake_safari_extensions"]["platform"] == "darwin"
+
+
+def test_the_fleet_report_shows_permissions_signals_and_what_was_counted(tmp_path):
+    from oss_intake import cli
+
+    from .conftest import FakeHttp
+
+    rows = json.loads((FIX / "chrome-extensions-osqueryi.json").read_text(encoding="utf-8"))
+    rows.append(_chrome_row("c" * 32, manifest_json="not json"))
+    ff = [{"identifier": "dict@example.org", "name": "Dict", "version": "1", "type": "dictionary", "active": "1",
+           "disabled": "0", "location": "app-profile", "source_url": ""}]
+    _browser_sbom(tmp_path, "mac-01", {"chrome_extensions": rows, "firefox_addons": ff})
+    out = _browser_sbom(tmp_path, "mac-02", {"npm_packages": [{"name": "left-pad", "version": "1.3.0",
+                                                               "directory": "/usr/lib/node_modules"}]})
+    reports = tmp_path / "reports"
+    cli.main(["--path", str(out), "--out", str(reports), "--as-of", "2026-12-10"], http=FakeHttp())
+    md = (reports / "summary.md").read_text(encoding="utf-8")
+    assert "Browser extensions (3)" in md
+    assert "| Claude | debugger |" in md and "not graded: the manifest could not be read" in md
+    assert "Signals in the manifests, as osquery read them." in md
+    assert "counted and not listed" in md and "1 dictionary" in md
+    assert "1 Mac lists no browser extensions (1: mac-02)" in md

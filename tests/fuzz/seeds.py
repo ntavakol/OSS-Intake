@@ -186,6 +186,12 @@ def seeds(name: str) -> list[bytes]:
                 b"SHA1-Digest: " + base64.b64encode(b"\x00" * 20) + b"\nSHA256-Digest: "
                 + base64.b64encode(b"\x00" * 32) + b"\n\n",
                 b"Signature-Version: 1.0\nSHA1-Digest-Manifest: " + base64.b64encode(b"\x00" * 20) + b"\n\n"]
+    if name == "osquery_manifest":
+        real = Path(__file__).resolve().parent.parent / "fixtures" / "osquery" / "chrome-extensions-osqueryi.json"
+        rows = json.loads(real.read_text(encoding="utf-8"))
+        return [r["manifest_json"].encode() for r in rows] + [
+            b'{"manifest_version":"2","name":"x","version":"1","content_scripts":[{"all_frames":"true",'
+            b'"matches":["<all_urls>"]}],"permissions":""}']
     if name == "firefox_profile":
         ini = (b"[General]\nStartWithLastProfile=1\n\n[Profile0]\nIsRelative=1\nPath=Profiles/a.default-release\n\n"
                b"[Install2656FF1E876E9973]\nDefault=Profiles/a.default-release\nLocked=1\n\n[Profile1]\nIsRelative=1\n"

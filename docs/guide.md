@@ -587,7 +587,12 @@ turns osquery's package tables, from one machine or a whole fleet's result logs,
 includes each machine's VS Code extensions (and Cursor's, VSCodium's and the other editors' osquery reads), which
 oss-intake checks against the Marketplace removal list and Open VSX by ID and version, naming the systems that have
 each: one removed as malware fails `--fail-on malicious`. Their files are not read, so there are no behaviour
-indicators; assess an extensions folder or a `.vsix` for those.
+indicators; assess an extensions folder or a `.vsix` for those. It also includes each machine's browser
+extensions: Chrome, Edge and Brave with the manifest osquery read, which is graded as a file's would be, and
+Firefox and Safari by ID and version, all checked against the known-bad list with the systems that have each. On
+macOS, osqueryd needs Full Disk Access to read browser profiles, and without it osquery returns no rows rather than
+an error; oss-intake names every Mac that lists no browser extensions while others do, so a Mac osquery could not
+read is not counted as clean.
 [examples/nexus](https://github.com/ntavakol/OSS-Intake/tree/main/examples/nexus) does the same for what a Nexus
 Repository proxy has cached, with a gate recipe that checks only what is new since the last run.
 
@@ -605,8 +610,8 @@ curl -fsSLO "$BASE/osquery/osquery_sbom.py"
 curl -fsSLO "$BASE/osquery/oss-intake-pack.conf"
 shasum -a 256 -c <<'SUMS'
 79eff58018a09f1e1599ee9d1723af815794f5109b1b53be11629af4f513cd89  nexus_sbom.py
-89d6fbfb6f9763148eee5c3668d954220b9da0d0765b4697e4338bd2d883bd94  osquery_sbom.py
-e23a0bfd5c1e52b205014c05e159c88521880d0a051eb80b96d33296eb361461  oss-intake-pack.conf
+8f18b8af199949a6d93bdb9040cbdbec14263a40e2b5f60008c018f47c1a8014  osquery_sbom.py
+9a5fad59dec5ac2a8ca23b9e03707c5b23623a217824b314fc891b7fd98aab49  oss-intake-pack.conf
 SUMS
 ```
 

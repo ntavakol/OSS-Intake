@@ -24,6 +24,7 @@ from __future__ import annotations
 import base64
 import binascii
 import hashlib
+import json
 import math
 import os
 import re
@@ -846,6 +847,103 @@ def analyse(folder: Path, rel: str = "", budget: list[int] | None = None) -> dic
     }
 
 
+# ------------------------------------------------------------------------------------------- osquery's view
+
+# The yes-or-no keys the checks read. osquery writes every manifest value as text ("true"), so these become true
+# and false again; any other text stays text.
+_OSQUERY_BOOLEANS = frozenset({"all_frames", "match_about_blank", "match_origin_as_fallback", "persistent",
+                               "use_dynamic_url"})
+_SECTION = {"firefox": "firefox_extensions", "safari": "safari_extensions"}
+# Firefox add-ons that are part of Firefox, not installed by anyone (osquery's location column).
+_FIREFOX_BUILT_IN = frozenset({"app-builtin", "app-system-defaults", "app-system-addons", "app-system-share",
+                               "app-system-local", "app-temporary"})
+
+
+def from_osquery(text: str) -> tuple[dict, str] | None:
+    """(the manifest, its text) from osquery's chrome_extensions.manifest_json, or None when it is not one.
+    osquery re-writes the manifest with Boost's property tree: every value becomes text ("manifest_version": "3",
+    "all_frames": "true") and an empty object or list becomes "". manifest_version becomes a number again and the
+    yes-or-no keys the checks read become true and false; the result goes through parse_manifest as a file
+    would."""
+    try:
+        data = jsonsafe.loads(text)
+    except (ValueError, RecursionError):
+        return None
+
+    def fix(v: object, key: str = "") -> object:
+        if isinstance(v, dict):
+            return {k: fix(x, k) for k, x in v.items()}
+        if isinstance(v, list):
+            return [fix(x, key) for x in v]
+        if key in _OSQUERY_BOOLEANS and v in ("true", "false"):
+            return v == "true"
+        return v
+
+    data = fix(data)
+    if not isinstance(data, dict):
+        return None
+    mv = data.get("manifest_version")
+    if isinstance(mv, str) and mv.isdigit() and len(mv) < 4:
+        data["manifest_version"] = int(mv)
+    raw = json.dumps(data, indent=1, ensure_ascii=False)
+    parsed = parse_manifest(raw.encode("utf-8"))
+    return None if parsed is None else (parsed, raw)
+
+
+def assess_listed(listed: list[dict], macs_without: list[str] | None = None) -> dict:
+    """Browser extensions an SBOM lists (sbom.read's browser_extensions, from osquery), as assess() gives them,
+    each with the systems that have it. Chromium manifests are graded as a file's would be; Firefox and Safari
+    come with no manifest from osquery, so those are checked by ID and version only. No files are seen: no code
+    signals, no signatures, no findings of their own."""
+    from . import integrity
+
+    found = []
+    for x in listed:
+        chromium = x["browser"] not in _SECTION
+        e = {"id": x["id"], "id_from_key": "", "name": x["name"], "version": x["version"], "browser": x["browser"],
+             "systems": x["systems"], "on": x["on"], "off": x["off"], "listed_only": True, "folder": "",
+             "installed": True, "manifest_version": None, "description": "", "author": "", "homepage": "",
+             "permissions": [], "signals": [], "content_matches": [], "hosts_by_file": {}, "hosts_all": [],
+             "hosts_capped": False, "tier": "none", "manifest": "not given", "counted_only": False}
+        if chromium:
+            update = x.get("update_url", "").strip()
+            e["update_url"] = update
+            e["update_source"] = STORE_UPDATE_URLS.get(update.rstrip("/"), "not a store" if update else "none given")
+            e["from_store"], e["not_from_store"] = x.get("from_store", []), x.get("not_from_store", [])
+            got = from_osquery(x["manifest"]) if x.get("manifest") else None
+            if got:
+                data, raw = got
+                e["permissions"] = permissions(data)
+                e["signals"] = [{**sig, "file": "manifest (as osquery read it)", "line": None}
+                                for sig in checks(data, raw)]
+                e["manifest_version"] = data.get("manifest_version")
+                e["manifest"] = "graded"
+            elif x.get("manifest"):
+                e["manifest"] = "unreadable"
+        elif x["browser"] == "firefox":
+            source = x.get("source_url", "").strip()
+            e["update_source"] = ("addons.mozilla.org" if source.startswith("https://addons.mozilla.org/")
+                                  else "elsewhere: " + source[:120] if source else "not recorded")
+            e["addon_type"] = x.get("addon_type") or "not recorded"
+            e["built_in"] = x.get("addon_location", "") in _FIREFOX_BUILT_IN
+            e["counted_only"] = e["built_in"] or e["addon_type"] not in ("extension", "not recorded")
+        else:
+            e["update_source"] = "with its app"
+        e["tier"] = _highest([p["tier"] for p in e["permissions"] if not p["optional"]]
+                             + [sig["tier"] for sig in e["signals"]])
+        e["known_bad"] = integrity.known_bad_extension(e["id"], e["version"], _SECTION.get(x["browser"],
+                                                                                          "browser_extensions"))
+        if e["known_bad"]:
+            e["counted_only"] = False  # whatever it is, a listed one is shown
+        found.append(e)
+    listed_bad = integrity.load_known_bad()
+    return {"extensions": found, "single": False, "listed_only": True, "browser": None,
+            "macs_without": list(macs_without or []),
+            "known_bad_list": {"updated": listed_bad.get("updated"),
+                               "entries": sum(len(listed_bad.get(k) or []) for k in
+                                              ("browser_extensions", "firefox_extensions", "safari_extensions"))}}
+
+
 # ------------------------------------------------------------------------------------------- the whole input
 
 def assess(target: Path, staged: bool = False, browser: str | None = None) -> dict:
@@ -1004,9 +1102,12 @@ def warnings(info: dict) -> tuple[list[str], list[str]]:
     alerts, other = [], []
     for e in info["extensions"]:
         kb = e.get("known_bad")
+        systems = e.get("systems") or []
+        on = (f" on {len(systems)} system(s): {', '.join(systems[:10])}"
+              + (f" and {len(systems) - 10} more" if len(systems) > 10 else "")) if systems else ""
         if kb:
-            alerts.append(f"BROWSER EXTENSION ON THE KNOWN-BAD LIST: {label(e)}: {kb['note']} ({kb['reference']}). "
-                          "Remove it everywhere and treat machines that ran it as compromised")
+            alerts.append(f"BROWSER EXTENSION ON THE KNOWN-BAD LIST: {label(e)}{on}: {kb['note']} "
+                          f"({kb['reference']}). Remove it everywhere and treat machines that ran it as compromised")
         if e.get("unreadable"):
             other.append(f"The manifest.json of {e['folder']} could not be read, so that extension was not checked")
             continue
@@ -1015,8 +1116,13 @@ def warnings(info: dict) -> tuple[list[str], list[str]]:
                 other.append(f"{label(e)}: its files do not agree on what it is ({s['detail']}): it may have been "
                              "changed after it was installed")
             elif s["id"] == "update-url":
-                other.append(f"{label(e)} updates from {s['detail']}, not from a store: whoever runs that server can "
-                             "change it without store review")
+                other.append(f"{label(e)}{on} updates from {s['detail']}, not from a store: whoever runs that server "
+                             "can change it without store review")
+    macs = info.get("macs_without") or []
+    if macs:
+        other.append(f"{len(macs)} Mac(s) list no browser extensions ({', '.join(macs[:10])}"
+                     f"{' and more' if len(macs) > 10 else ''}): osquery returns none when osqueryd may not read the "
+                     "browser profiles (no Full Disk Access), so these are not known to have none")
     sig = info.get("signature")
     if sig and info["extensions"]:
         name = label(info["extensions"][0])

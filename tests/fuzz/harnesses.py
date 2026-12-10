@@ -273,6 +273,17 @@ def firefox_profile(data: bytes) -> None:
     firefox.parse_state(data)
 
 
+def osquery_manifest(data: bytes) -> None:
+    """A manifest as osquery's chrome_extensions.manifest_json gives it (every value as text), read back and
+    graded for one machine's extension (browserext.from_osquery, assess_listed): it may read as no manifest, never
+    crash the run."""
+    text = data.decode("utf-8", errors="replace")
+    browserext.from_osquery(text)
+    browserext.assess_listed([{"browser": "chrome", "id": "a" * 32, "name": "x", "version": "1", "manifest": text,
+                               "update_url": "", "systems": ["h"], "on": [], "off": [], "from_store": [],
+                               "not_from_store": []}])
+
+
 def safari_plist(data: bytes) -> None:
     """A Safari extension's Info.plist (safari.parse_plist, XML or binary), then what analyse reads from it: the
     site access an app extension declares and the scripts it injects."""
@@ -374,7 +385,7 @@ TARGETS = {f.__name__: f for f in (sbom_file, inventory_csv, decisions_file, ren
                                    scanner_report_run, osv_advisory, vsix_archive, vsix_files, checksums,
                                    likelihood_config, govulncheck_output, service_data, plugin_signature,
                                    crx_archive, ext_manifest, crx_signature, repo_signature, safari_plist,
-                                   firefox_profile, xpi_signature)}
+                                   firefox_profile, xpi_signature, osquery_manifest)}
 
 
 def run(name: str):
