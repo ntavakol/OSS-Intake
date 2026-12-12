@@ -46,8 +46,8 @@ does once running is behaviour analysis, which belongs to Ashprint, a separate p
   COSE; oss-intake refuses the file).
 
 ## VS Code extensions (agreed 5 Nov; files and folders shipped first)
-- JetBrains plugins, next step (agreed 9 Nov): a fleet view (osquery has no JetBrains table, so it needs its own
-  collector).
+- JetBrains plugins, next step (agreed 9 Nov): a fleet view. osquery 5.24.1 has a `jetbrains_plugins` table (seen on
+  Ned's Mac, 13 Dec), so the osquery collector can read it rather than a collector of its own.
 
 ## Signals
 - Optional VirusTotal lookup for `--path` artifacts (parked 8 Nov): hash only, never an upload (uploads are
