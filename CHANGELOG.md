@@ -5,6 +5,13 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-13
+
+Browser extensions across many machines, from osquery: Chrome, Edge and Brave (with their beta, dev and canary
+channels) graded from the manifest osquery read, Firefox and Safari by ID and version, all checked against the
+known-bad list with the machines that have each. A Mac that lists no browser extensions is named, as osquery
+returns none without Full Disk Access. Reviewed independently before release; the release tag is signed.
+
 ### Added
 
 - Browser extensions across many machines, from osquery: the osquery collector and its query pack read

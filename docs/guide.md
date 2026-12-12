@@ -79,12 +79,12 @@ oss-intake itself:
 
 ```bash
 pip install sigstore
-for f in oss_intake-0.24.0-py3-none-any.whl oss-intake-0.24.0.cdx.json; do
+for f in oss_intake-0.25.0-py3-none-any.whl oss-intake-0.25.0.cdx.json; do
   python -m sigstore verify identity --bundle "$f.sigstore.json" \
     --cert-oidc-issuer https://token.actions.githubusercontent.com \
-    --cert-identity https://github.com/ntavakol/OSS-Intake/.github/workflows/release.yml@refs/tags/v0.24.0 "$f"
+    --cert-identity https://github.com/ntavakol/OSS-Intake/.github/workflows/release.yml@refs/tags/v0.25.0 "$f"
 done
-oss-intake --path oss-intake-0.24.0.cdx.json --out sbom-check
+oss-intake --path oss-intake-0.25.0.cdx.json --out sbom-check
 ```
 
 The SBOM lists the versions resolved when the release was built; installing later may resolve newer ones within
@@ -609,7 +609,7 @@ the PyPI package, so they can be copied to the machine that needs one (an osquer
 reach Nexus) without installing anything. Get the ones matching your oss-intake version, and check them:
 
 ```bash
-V=$(oss-intake --version | awk '{print $NF}')    # e.g. 0.24.0
+V=$(oss-intake --version | awk '{print $NF}')    # e.g. 0.25.0
 BASE=https://raw.githubusercontent.com/ntavakol/OSS-Intake/v$V/examples
 curl -fsSLO "$BASE/nexus/nexus_sbom.py"
 curl -fsSLO "$BASE/osquery/osquery_sbom.py"
@@ -677,7 +677,7 @@ All inputs are validated before any scanner runs. The image must carry an explic
 | `--quiet` | Print only the result line and errors |
 | `--likelihood`, `--likelihood-config FILE` | Add the 5x5 likelihood heuristic, with optional custom rules |
 | `--fail-on-likelihood N` | Exit code 3 when the suggestion is N or higher, for pipelines. When a rule at N or higher depends on evidence from a source that failed on this run (CISA KEV, malicious package data, EPSS or the exploit indexes did not load), the gate fails with exit 1 rather than passing on the lower result, and names what was missing. A source you turned off (`--offline`, `--no-kev`) is your choice, reported in the run, and does not do this |
-| `--fail-on LIST` | Exit code 3 when any is found, for CI: `malicious`, `kev`, `act` (Act now), `critical`, `high` (high or critical), `recent` (a release newer than `--release-age-days`; a version in a registry deps.dev covers that has no date there yet, as for a release only hours old, fails it with exit 1, while registries deps.dev does not cover are left to `unknown-age`), `unknown-age` (a language package version with no release date on deps.dev: not indexed yet, as for a release only hours old, or a registry deps.dev does not cover, such as RubyGems and CRAN; versions that could not be looked up are named, and components without a usable package URL are listed as not checked instead), `mismatch` (registry checksum: fails with exit 1 when the file could not be compared, and is refused for an image, `--package`, a folder, lockfile, SBOM, renv.lock or package list), `unchecked` (an SBOM component or renv.lock package that could not be checked: a type no source covers, no usable package URL, or an renv.lock package not from CRAN; refused for anything but an SBOM or renv.lock, as only they list what was left out), `permission-drift` (a browser extension update, with `--compare-with`, that asks for more than the older version: a new permission or site pattern, optional ones included, new content-script sites, or a new update address; refused without `--compare-with`). Findings set aside by evidence or a decision do not count, apart from malicious packages. A gate whose check is turned off is refused (exit 2); one whose check could not run fully fails with exit 1 rather than passing |
+| `--fail-on LIST` | Exit code 3 when any is found, for CI: `malicious`, `kev`, `act` (Act now: packages only; a known-bad VS Code or browser extension, which the executive summary also counts under Act now, fails `malicious`), `critical`, `high` (high or critical), `recent` (a release newer than `--release-age-days`; a version in a registry deps.dev covers that has no date there yet, as for a release only hours old, fails it with exit 1, while registries deps.dev does not cover are left to `unknown-age`), `unknown-age` (a language package version with no release date on deps.dev: not indexed yet, as for a release only hours old, or a registry deps.dev does not cover, such as RubyGems and CRAN; versions that could not be looked up are named, and components without a usable package URL are listed as not checked instead), `mismatch` (registry checksum: fails with exit 1 when the file could not be compared, and is refused for an image, `--package`, a folder, lockfile, SBOM, renv.lock or package list), `unchecked` (an SBOM component or renv.lock package that could not be checked: a type no source covers, no usable package URL, or an renv.lock package not from CRAN; refused for anything but an SBOM or renv.lock, as only they list what was left out), `permission-drift` (a browser extension update, with `--compare-with`, that asks for more than the older version: a new permission or site pattern, optional ones included, new content-script sites, or a new update address; refused without `--compare-with`). Findings set aside by evidence or a decision do not count, apart from malicious packages. A gate whose check is turned off is refused (exit 2); one whose check could not run fully fails with exit 1 rather than passing |
 | `--release-age-days N` | Flag language package versions published fewer than N days ago (default 7; `0` turns it off). Compromised releases are usually live only for hours or days, before any advisory exists. One deps.dev request per package version, up to `--release-age-max` |
 | `--release-age-max N` | Release-date lookups for at most N package versions, counted after duplicates across hosts are merged (default 400); the rest are reported as not checked, never as old |
 | `--cache-dir DIR`, `--no-cache` | Where slowly changing lookups are kept between runs: OSV advisory details for a day, deps.dev release dates for 30 days, latest versions for a day, proof-of-concept lists for 7 days (default: the user cache folder, e.g. `~/.cache/oss-intake` or `~/Library/Caches/oss-intake`). Which advisories affect a version, KEV, EPSS and the exploit indexes are always fetched fresh, and "not found" is never kept (a release only hours old may not be indexed yet). A folder other users can write to, or one below a folder they can write to, is not used; on Windows, where the folders' security descriptors are read the same way, a folder outside your user profile is also not used unless you add `--trust-cache-dir` to confirm only you can write to it (recorded in `assessment.json`; it never overrides what the permissions show). `--no-cache` keeps nothing |
