@@ -428,7 +428,10 @@ def _fleet_section(info: dict, exts: list, kb: dict) -> tuple[str, list]:
         parts += [f"off {len(off)}"] if off else []
         parts += [f"leftover copy on {len(left)} (not installed)"] if left else []
         turned = ", ".join(parts) or "not recorded"
-        rows.append([e["name"] or e["id"], BROWSER_NAMES.get(e["browser"], e["browser"]), e["id"], e["version"],
+        if e.get("manifests_seen", 1) > 1 and e["manifest"] == "graded":
+            graded += f" (from one of {e['manifests_seen']} manifests the machines reported)"
+        browser = BROWSER_NAMES.get(e["browser"], e["browser"]) + (f" ({e['channel']})" if e.get("channel") else "")
+        rows.append([e["name"] or e["id"], browser, e["id"], e["version"],
                      _machines(e["systems"]), turned, f"LISTED: {hit['note']}" if hit else "not listed", graded,
                      e.get("update_source", "")])
     if rows:

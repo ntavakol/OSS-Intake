@@ -54,7 +54,7 @@ To check what the collector made of a host, open its `.cdx.json`; every componen
 | `python_packages` | PyPI | See below for the distro's own folders |
 | `npm_packages` | npm | Global packages unless folders are given |
 | `vscode_extensions` | VS Code Marketplace removal list and Open VSX, by ID and version | Every user's VS Code, Cursor, VSCodium, Windsurf and the other editors osquery reads; one removed as malware fails `--fail-on malicious`. The extensions' files are not read |
-| `chrome_extensions` | Known-bad list by ID and version; each manifest's permissions, site access and set-up, graded | Chrome, Edge and Brave, every user. The manifest comes from osquery (the hidden `manifest_json` column), so the extensions' code is not read. Other Chromium browsers osquery reads (Opera, Vivaldi, Arc and others) are listed as not checked |
+| `chrome_extensions` | Known-bad list by ID and version; each manifest's permissions, site access and set-up, graded | Chrome, Edge and Brave, with their beta, dev and canary channels, every user. The manifest comes from osquery (the hidden `manifest_json` column), so the extensions' code is not read. Other Chromium browsers osquery reads (Opera, Vivaldi, Arc and others) are listed as not checked |
 | `firefox_addons` | Known-bad list by ID and version | osquery gives no manifest, so no permissions. Themes, dictionaries, language packs and Firefox's own add-ons are counted, not listed |
 | `safari_extensions` | Known-bad list by bundle identifier and version | macOS. No manifest and no signature from osquery |
 | `homebrew_packages`, `chocolatey_packages`, `os_version` | Not checked | No advisory database covers them; listed in the report, never counted as clean |
