@@ -318,7 +318,7 @@ CYBERHAVEN = "pajkjnmeojmbapicmbpliphjmcekeaac"  # on the bundled known-bad list
 
 def _browser_sbom(tmp_path, host, tables, platform="darwin"):
     """One host's SBOM from a saved osquery result holding these tables (and os_version for the platform)."""
-    saved = tmp_path / f"{host}.json"
+    saved = tmp_path / f"{''.join(c if c.isalnum() or c in '-_' else '_' for c in host)}.json"  # Windows-safe
     os_rows = [{"name": "x", "version": "1", "platform": platform}] if platform else []
     saved.write_text(json.dumps({**tables, "os_version": os_rows}), encoding="utf-8")
     out = tmp_path / "sboms"
