@@ -81,7 +81,7 @@ Questions a security or engineering manager gets asked, and what answering them 
 | A package name and version | `--package npm:chalk@5.6.1` (repeat it, or give a `pkg:` purl) | No |
 | A list of packages, from Artifactory, Nexus or a spreadsheet | `--path packages.csv` | No |
 | SBOMs: CycloneDX, SPDX or GitHub's dependency-graph export, one file or a folder | `--path ./sboms` | No |
-| Laptops and servers | the [osquery collector](https://github.com/ntavakol/OSS-Intake/tree/main/examples/osquery) makes one SBOM per host | No |
+| Laptops and servers, with their VS Code and browser extensions | the [osquery collector](https://github.com/ntavakol/OSS-Intake/tree/main/examples/osquery) makes one SBOM per host | No |
 | What a Nexus proxy has cached | the [Nexus collector](https://github.com/ntavakol/OSS-Intake/tree/main/examples/nexus) | No |
 | An R `renv.lock` | `--path renv.lock` | No |
 | A lockfile: npm, Python, Maven, Go, Rust, PHP, Ruby or .NET | `--path package-lock.json` | Trivy |

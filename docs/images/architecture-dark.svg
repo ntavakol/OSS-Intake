@@ -24,7 +24,7 @@
 <text x="38" y="548" font-size="16" font-weight="400" fill="#9198a1" text-anchor="start">Chrome, Edge, Brave, Firefox, Safari</text>
 <rect x="24" y="584" width="372" height="74" rx="10" fill="#0c2d6b" stroke="#1f6feb" stroke-width="1.5"/>
 <text x="38" y="612" font-size="18" font-weight="700" fill="#e6edf3" text-anchor="start">Collectors</text>
-<text x="38" y="636" font-size="16" font-weight="400" fill="#9198a1" text-anchor="start">osquery fleet, Nexus proxy cache</text>
+<text x="38" y="636" font-size="16" font-weight="400" fill="#9198a1" text-anchor="start">osquery: packages, extensions; Nexus</text>
 <rect x="492" y="0" width="832" height="364" rx="14" fill="#161b22" stroke="#30363d"/>
 <text x="516" y="36" font-size="21" font-weight="700" fill="#e6edf3" text-anchor="start">oss-intake, on your machine or in CI</text>
 <rect x="516" y="56" width="224" height="112" rx="10" fill="#0f3d1e" stroke="#2ea043" stroke-width="1.5"/>
