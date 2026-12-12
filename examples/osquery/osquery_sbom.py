@@ -67,7 +67,7 @@ QUERIES = {
     "vscode_extensions": "SELECT e.name, e.version FROM users CROSS JOIN vscode_extensions e USING (uid)",
     # manifest_json is a hidden column: named, not in SELECT *. osquery writes every value in it as text.
     "chrome_extensions": "SELECT e.browser_type, e.identifier, e.referenced_identifier, e.name, e.version, "
-                         "e.update_url, e.from_webstore, e.state, e.manifest_hash, e.manifest_json "
+                         "e.update_url, e.from_webstore, e.state, e.referenced, e.manifest_hash, e.manifest_json "
                          "FROM users CROSS JOIN chrome_extensions e USING (uid)",
     "firefox_addons": "SELECT a.identifier, a.name, a.version, a.type, a.active, a.disabled, a.location, "
                       "a.source_url FROM users CROSS JOIN firefox_addons a USING (uid)",
@@ -380,9 +380,10 @@ def _yes_no(value: object, yes: str, no: str) -> str:
 
 
 def browser_components(tables: dict[str, list[dict]], notes: list[str]) -> list[dict]:
-    """Browser extensions, as components without a purl described by oss-intake:browser properties. osquery's
-    state and from_webstore columns are empty when it does not find the extension in the profile's settings (as
-    with current Chrome), so on or off and from the store are written only when osquery gave them."""
+    """Browser extensions, as components without a purl described by oss-intake:browser properties. Chrome can
+    leave an updated extension's old version folder on disk, and osquery lists it too: its referenced column is 0
+    for such a leftover copy (written as oss-intake:in-profile no), and state and from_webstore are then empty, so
+    on or off and from the store are written only when osquery gave them."""
     out: list[dict] = []
     other: dict[str, int] = {}
     big = 0
@@ -400,6 +401,7 @@ def browser_components(tables: dict[str, list[dict]], notes: list[str]) -> list[
             continue
         props = {"oss-intake:browser": kind, "oss-intake:browser-extension-id": ident,
                  "oss-intake:turned-on": _yes_no(r.get("state"), "1", "0"),
+                 "oss-intake:in-profile": _yes_no(r.get("referenced"), "1", "0"),
                  "oss-intake:from-store": _yes_no(r.get("from_webstore"), "true", "false"),
                  "oss-intake:update-url": str(r.get("update_url") or "").strip()[:300],
                  "oss-intake:manifest-sha256": str(r.get("manifest_hash") or "").strip().lower()[:64]}

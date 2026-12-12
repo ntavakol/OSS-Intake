@@ -610,8 +610,8 @@ curl -fsSLO "$BASE/osquery/osquery_sbom.py"
 curl -fsSLO "$BASE/osquery/oss-intake-pack.conf"
 shasum -a 256 -c <<'SUMS'
 79eff58018a09f1e1599ee9d1723af815794f5109b1b53be11629af4f513cd89  nexus_sbom.py
-0659b3e48dc4a8e2da976a0373a4c51c27ebc9e6f153e6881205b032e48018e8  osquery_sbom.py
-9a5fad59dec5ac2a8ca23b9e03707c5b23623a217824b314fc891b7fd98aab49  oss-intake-pack.conf
+513089b65c503d2072b3dfaf76182faa7e4ccda6af6b6b4ff4f81db2542a7244  osquery_sbom.py
+a83db6ec0532ae2277bc95ca1c8c78209d28d7b04fa5f8c7c606e1fc627a23fb  oss-intake-pack.conf
 SUMS
 ```
 

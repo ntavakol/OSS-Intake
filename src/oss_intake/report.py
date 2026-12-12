@@ -407,8 +407,10 @@ def _fleet_section(info: dict, exts: list, kb: dict) -> tuple[str, list]:
                           "machines, as osquery listed them. For Chrome, Edge and Brave, each manifest osquery read "
                           "is graded as a file's would be; osquery gives no manifest for Firefox and Safari "
                           "extensions, so those are checked by ID and version only. The extensions' files are not "
-                          "seen: no code signals, no signatures, and no findings of their own. Whether an extension "
-                          "is turned on comes from osquery, which does not record it for every browser."),
+                          "seen: no code signals, no signatures, and no findings of their own. Chrome can leave an "
+                          "updated extension's old version on disk until it cleans up: osquery lists it too, and it "
+                          "is shown as a leftover copy, not installed, but still checked against the known-bad "
+                          "list."),
                     ("p", f"Known-bad list: {kb.get('entries', 0)} browser extension entr"
                           f"{'y' if kb.get('entries') == 1 else 'ies'} (list of {kb.get('updated') or 'unknown date'})"
                           ", checked for every extension, whatever its kind.")]
@@ -421,8 +423,11 @@ def _fleet_section(info: dict, exts: list, kb: dict) -> tuple[str, list]:
                              if counts["high"] or counts["medium"] else "none high or medium"),
                   "unreadable": "not graded: the manifest could not be read",
                   "not given": "not graded: no manifest from osquery"}[e["manifest"]])
-        on, off = e.get("on") or [], e.get("off") or []
-        turned = (f"on {len(on)}, off {len(off)}" if on or off else "not recorded")
+        on, off, left = e.get("on") or [], e.get("off") or [], e.get("leftover") or []
+        parts = [f"on {len(on)}"] if on else []
+        parts += [f"off {len(off)}"] if off else []
+        parts += [f"leftover copy on {len(left)} (not installed)"] if left else []
+        turned = ", ".join(parts) or "not recorded"
         rows.append([e["name"] or e["id"], BROWSER_NAMES.get(e["browser"], e["browser"]), e["id"], e["version"],
                      _machines(e["systems"]), turned, f"LISTED: {hit['note']}" if hit else "not listed", graded,
                      e.get("update_source", "")])

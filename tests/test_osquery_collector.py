@@ -536,3 +536,27 @@ def test_a_lone_mac_whose_browser_tables_came_back_empty_is_named(tmp_path):
     assert any(w.startswith("1 Mac(s) list no browser extensions (mac-01)") for w in a["warnings"])
     md = (reports / "summary.md").read_text(encoding="utf-8")
     assert "Browser extensions (0)" in md and "1 Mac lists no browser extensions (1: mac-01)" in md
+
+
+def test_an_old_version_chrome_left_on_disk_is_a_leftover_copy_not_installed(tmp_path):
+    """Found on Ned's Mac (12 Dec): Claude listed at four versions, three of them old version folders Chrome had
+    not removed yet. osquery's referenced column is 0 for those; the report says so, and still checks them."""
+    from oss_intake import cli
+
+    from .conftest import FakeHttp
+
+    rows = [_chrome_row("b" * 32, "1.0.112", state="1", referenced="1"),
+            _chrome_row("b" * 32, "1.0.111", state="", referenced="0"),
+            _chrome_row(CYBERHAVEN, "24.10.4", state="", referenced="0")]
+    out = _browser_sbom(tmp_path, "mac-01", {"chrome_extensions": rows})
+    _, _, info = sbom.read(out)
+    by = {x["version"]: x for x in info["browser_extensions"]}
+    assert by["1.0.112"]["leftover"] == [] and by["1.0.112"]["on"] == ["mac-01"]
+    assert by["1.0.111"]["leftover"] == ["mac-01"]
+    reports = tmp_path / "reports"
+    code = cli.main(["--path", str(out), "--out", str(reports), "--as-of", "2026-12-12", "--fail-on", "malicious"],
+                    http=FakeHttp())
+    assert code == cli.EXIT_THRESHOLD  # a leftover copy's files are on the disk: still checked
+    md = (reports / "summary.md").read_text(encoding="utf-8")
+    assert "| 1.0.112 | 1: mac-01 | on 1 |" in md
+    assert "| 1.0.111 | 1: mac-01 | leftover copy on 1 (not installed) |" in md
