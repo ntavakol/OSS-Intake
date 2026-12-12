@@ -12,7 +12,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   for every user. oss-intake lists each extension version once with the machines that have it, checks it
   against the known-bad list (`--fail-on malicious`), and grades each Chromium manifest's permissions and
   set-up. On macOS, osquery returns no rows without Full Disk Access, so a Mac that lists no browser
-  extensions while others do is named, not counted as clean.
+  extensions is named, not counted as clean.
 
 ### Fixed
 

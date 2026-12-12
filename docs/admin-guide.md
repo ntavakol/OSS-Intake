@@ -360,8 +360,8 @@ checks the ID and version only, as osquery gives no manifest for them. The exten
 
 On macOS, osquery needs Full Disk Access to read browser profiles, and without it returns nothing rather than an
 error, so a Mac looks as if it had no extensions. Grant it to osquery (on managed Macs, with an MDM privacy
-profile; the collector's README has the details). The report names every Mac that lists no browser extensions
-while others do, so one osquery could not read is not counted as clean.
+profile; the collector's README has the details). The report names every Mac that lists no browser
+extensions, so one osquery could not read is not counted as clean.
 
 With the pack loaded and the snapshot log collected, make the SBOMs on the log server:
 

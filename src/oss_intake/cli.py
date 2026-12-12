@@ -412,7 +412,7 @@ def _cmd_scan(args: argparse.Namespace, http: Http | None = None) -> int:
             top = "; ".join(f"{n} {r}" for r, n in sorted(why.items(), key=lambda kv: -kv[1])[:4])
             args.sbom_warning = (f"{len(nc)} of {args.sbom_info['components']} SBOM components were not checked "
                                  f"({top}); they are listed in the report, not counted as clean")
-        if not args.inventory and not args.sbom_extensions and not args.sbom_browser[0]:
+        if not args.inventory and not args.sbom_extensions and not any(args.sbom_browser):
             raise UsageError(f"{Path(args.path).name}: none of the {args.sbom_info['components']} components can "
                              "be checked; see the reasons with --quiet off")
         args.input_format = ", ".join(f"{k} ({v} file{'s' if v != 1 else ''})"
@@ -595,7 +595,7 @@ def _plan_and_scan(args, chosen, out, http, warnings, formats, as_of, release_ov
             alerts, more = s_alerts + alerts, s_more + more
         warnings[:0] = alerts
         warnings.extend(more)
-    elif getattr(args, "sbom_browser", None) and args.sbom_browser[0]:
+    elif getattr(args, "sbom_browser", None) and any(args.sbom_browser):
         # Browser extensions an SBOM lists (the osquery collector's browser tables): the known-bad list by ID and
         # version, and each Chromium manifest as osquery read it, for each system; no files are seen.
         args.browser_info = browserext.assess_listed(*args.sbom_browser)
