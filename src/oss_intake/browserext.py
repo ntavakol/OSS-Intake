@@ -901,7 +901,8 @@ def assess_listed(listed: list[dict], macs_without: list[str] | None = None) -> 
     for x in listed:
         chromium = x["browser"] not in _SECTION
         e = {"id": x["id"], "id_from_key": "", "name": x["name"], "version": x["version"], "browser": x["browser"],
-             "systems": x["systems"], "on": x["on"], "off": x["off"], "listed_only": True, "folder": "",
+             "systems": x["systems"], "on": x["on"], "off": x["off"], "leftover": x.get("leftover", []),
+             "listed_only": True, "folder": "",
              "installed": True, "manifest_version": None, "description": "", "author": "", "homepage": "",
              "permissions": [], "signals": [], "content_matches": [], "hosts_by_file": {}, "hosts_all": [],
              "hosts_capped": False, "tier": "none", "manifest": "not given", "counted_only": False}

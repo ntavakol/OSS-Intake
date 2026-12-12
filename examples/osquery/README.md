@@ -83,8 +83,9 @@ To check a Mac, run `osqueryi "SELECT count(*) FROM chrome_extensions;"` there a
 Mac that has extensions in Chrome means osquery cannot read the profiles. oss-intake also names every Mac that
 lists no browser extensions, so a Mac osquery could not read is not counted as clean.
 
-osquery does not always record whether an extension is turned on: for current Chrome its `state` and
-`from_webstore` columns come back empty, and the report then says "not recorded" rather than guessing.
+Chrome can leave an updated extension's old version folder on disk until it cleans up, and osquery lists those
+too. Its `referenced` column is 0 for such a copy, and the report shows it as a leftover copy, not installed; it is
+still checked against the known-bad list, as its files are on the disk.
 
 Python packages are read for every user (`users CROSS JOIN python_packages`), which needs osquery to run as
 root or Administrator to see other users' folders. Packages that the distro itself installed, in

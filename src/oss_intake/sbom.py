@@ -23,7 +23,8 @@ Two CycloneDX component properties are read, so a collector (examples/osquery) c
 A browser extension (from the osquery collector's chrome_extensions, firefox_addons and safari_extensions) has
 no purl oss-intake can check. It is a component with oss-intake:browser (chrome, edge, brave, firefox or safari)
 and oss-intake:browser-extension-id, and may carry oss-intake:manifest (the manifest osquery read, Chromium
-only), oss-intake:manifest-sha256, oss-intake:turned-on and oss-intake:from-store (yes or no),
+only), oss-intake:manifest-sha256, oss-intake:turned-on, oss-intake:from-store and oss-intake:in-profile (yes
+or no; no for a leftover copy of an older version that Chrome has not removed),
 oss-intake:update-url, and for Firefox oss-intake:addon-type, oss-intake:addon-location and
 oss-intake:source-url. They are gathered by browser, ID, version and manifest, with the systems that have each
 (browserext.assess_listed). The SBOM's metadata property oss-intake:platform (darwin) says a system is a Mac,
@@ -378,7 +379,7 @@ def read(path: Path) -> tuple[list[dict], dict, dict]:
                                  for (k, v), s in sorted(extensions.items())]
     info["browser_extensions"] = [{**e, "systems": sorted(e["systems"]), "on": sorted(e["on"]),
                                    "off": sorted(e["off"]), "from_store": sorted(e["from_store"]),
-                                   "not_from_store": sorted(e["not_from_store"])}
+                                   "not_from_store": sorted(e["not_from_store"]), "leftover": sorted(e["leftover"])}
                                   for _, e in sorted(browser.items())]
     # Macs that list no browser extensions: osquery returns none for a profile it may not read. Named when the
     # collector read the browser tables for that Mac, or when other systems list some (an older pack may not ask).
@@ -425,11 +426,14 @@ def _browser_entry(found: dict, props: dict, name: str, system: str) -> str:
         "addon_type": props.get("oss-intake:addon-type", "")[:40],
         "addon_location": props.get("oss-intake:addon-location", "")[:60],
         "source_url": props.get("oss-intake:source-url", "")[:300],
-        "systems": set(), "on": set(), "off": set(), "from_store": set(), "not_from_store": set()})
+        "systems": set(), "on": set(), "off": set(), "from_store": set(), "not_from_store": set(),
+        "leftover": set()})
     e["systems"].add(system)
     on = props.get("oss-intake:turned-on", "").strip().lower()
     if on in ("yes", "no"):
         e["on" if on == "yes" else "off"].add(system)
+    if props.get("oss-intake:in-profile", "").strip().lower() == "no":
+        e["leftover"].add(system)
     store = props.get("oss-intake:from-store", "").strip().lower()
     if store in ("yes", "no"):
         e["from_store" if store == "yes" else "not_from_store"].add(system)
