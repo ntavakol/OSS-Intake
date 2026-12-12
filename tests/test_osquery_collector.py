@@ -515,3 +515,24 @@ def test_the_fleet_report_shows_permissions_signals_and_what_was_counted(tmp_pat
     assert "Signals in the manifests, as osquery read them." in md
     assert "counted and not listed" in md and "1 dictionary" in md
     assert "1 Mac lists no browser extensions (1: mac-02)" in md
+
+
+def test_a_lone_mac_whose_browser_tables_came_back_empty_is_named(tmp_path):
+    """Found on Ned's Mac (12 Dec): with Terminal's Full Disk Access off, osquery returned no browser rows and the
+    report said nothing, as no other system listed any. A Mac whose browser tables were read and came back empty
+    is named on its own; one whose collector never asked (an older pack) is not."""
+    from oss_intake import cli
+
+    from .conftest import FakeHttp
+
+    npm = [{"name": "left-pad", "version": "1.3.0", "directory": "/usr/lib/node_modules"}]
+    out = _browser_sbom(tmp_path, "mac-01", {"npm_packages": npm, "chrome_extensions": [], "safari_extensions": []})
+    _browser_sbom(tmp_path, "mac-old-pack", {"npm_packages": npm})
+    _, _, info = sbom.read(out)
+    assert info["browser_extensions"] == [] and info["macs_without_browser_extensions"] == ["mac-01"]
+    reports = tmp_path / "reports"
+    cli.main(["--path", str(out), "--out", str(reports), "--as-of", "2026-12-12"], http=FakeHttp())
+    a = json.loads((reports / "assessment.json").read_text(encoding="utf-8"))
+    assert any(w.startswith("1 Mac(s) list no browser extensions (mac-01)") for w in a["warnings"])
+    md = (reports / "summary.md").read_text(encoding="utf-8")
+    assert "Browser extensions (0)" in md and "1 Mac lists no browser extensions (1: mac-01)" in md

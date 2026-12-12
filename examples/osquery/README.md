@@ -81,7 +81,7 @@ Settings > Privacy & Security > Full Disk Access), and it can be turned off agai
 
 To check a Mac, run `osqueryi "SELECT count(*) FROM chrome_extensions;"` there as the account osqueryd uses: 0 on a
 Mac that has extensions in Chrome means osquery cannot read the profiles. oss-intake also names every Mac that
-lists no browser extensions while others do, so a Mac osquery could not read is not counted as clean.
+lists no browser extensions, so a Mac osquery could not read is not counted as clean.
 
 osquery does not always record whether an extension is turned on: for current Chrome its `state` and
 `from_webstore` columns come back empty, and the report then says "not recorded" rather than guessing.

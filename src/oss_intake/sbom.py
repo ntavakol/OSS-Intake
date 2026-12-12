@@ -27,7 +27,8 @@ only), oss-intake:manifest-sha256, oss-intake:turned-on and oss-intake:from-stor
 oss-intake:update-url, and for Firefox oss-intake:addon-type, oss-intake:addon-location and
 oss-intake:source-url. They are gathered by browser, ID, version and manifest, with the systems that have each
 (browserext.assess_listed). The SBOM's metadata property oss-intake:platform (darwin) says a system is a Mac,
-where osquery returns no browser extensions at all when it may not read the profiles.
+where osquery returns no browser extensions at all when it may not read the profiles, and
+oss-intake:browser-tables names the browser tables the collector read (even with no rows).
 """
 
 from __future__ import annotations
@@ -306,6 +307,7 @@ def read(path: Path) -> tuple[list[dict], dict, dict]:
     browser: dict[tuple[str, str, str, str], dict] = {}  # (browser, id, version, manifest): what was seen
     browser_systems: set[str] = set()
     macs: set[str] = set()
+    looked: set[str] = set()  # systems whose collector read a browser table
     ext_shown: dict[tuple[str, str], str] = {}  # the ID as first written
     errors: list[str] = []
     for f in files_of(path):
@@ -321,8 +323,11 @@ def read(path: Path) -> tuple[list[dict], dict, dict]:
                else str(data.get("spdxVersion")))
         info["formats"][fmt] = info["formats"].get(fmt, 0) + 1
         system = subject or f.stem
-        if data["_kind"] == "cyclonedx" and _platform(data) == "darwin":
-            macs.add(system)
+        if data["_kind"] == "cyclonedx":
+            if _meta(data, "oss-intake:platform").lower() == "darwin":
+                macs.add(system)
+            if _meta(data, "oss-intake:browser-tables"):
+                looked.add(system)
         for raw_purl, name, supplier, props in comps:
             info["components"] += 1
             if info["components"] > MAX_COMPONENTS:
@@ -375,19 +380,21 @@ def read(path: Path) -> tuple[list[dict], dict, dict]:
                                    "off": sorted(e["off"]), "from_store": sorted(e["from_store"]),
                                    "not_from_store": sorted(e["not_from_store"])}
                                   for _, e in sorted(browser.items())]
-    # Macs that list no browser extensions, when others do: osquery returns none for a profile it may not read.
-    info["macs_without_browser_extensions"] = sorted(macs - browser_systems) if browser else []
+    # Macs that list no browser extensions: osquery returns none for a profile it may not read. Named when the
+    # collector read the browser tables for that Mac, or when other systems list some (an older pack may not ask).
+    info["macs_without_browser_extensions"] = sorted(m for m in macs - browser_systems if browser or m in looked)
     entries = [{"purl": p, "labels": {k: "; ".join(sorted(v)) for k, v in sorted(lb.items())}}
                for p, lb in sorted(found.items())]
     return entries, os_queries, info
 
 
-def _platform(data: dict) -> str:
+def _meta(data: dict, name: str) -> str:
+    """A CycloneDX metadata property's value, or ""."""
     meta = data.get("metadata")
     props = meta.get("properties") if isinstance(meta, dict) else None
     for p in props if isinstance(props, list) else []:
-        if isinstance(p, dict) and p.get("name") == "oss-intake:platform":
-            return str(p.get("value") or "").strip().lower()
+        if isinstance(p, dict) and p.get("name") == name:
+            return str(p.get("value") or "").strip()[:200]
     return ""
 
 

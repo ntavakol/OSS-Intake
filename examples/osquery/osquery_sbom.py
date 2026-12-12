@@ -438,6 +438,7 @@ def browser_components(tables: dict[str, list[dict]], notes: list[str]) -> list[
 def sbom(host: str, tables: dict[str, list[dict]]) -> tuple[dict, list[str]]:
     comps, notes = components(tables)
     platform, _ = _distro(tables.get("os_version", []))
+    looked = [t for t in ("chrome_extensions", "firefox_addons", "safari_extensions") if t in tables]
     doc = {
         "bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1,
         "metadata": {
@@ -445,9 +446,11 @@ def sbom(host: str, tables: dict[str, list[dict]]) -> tuple[dict, list[str]]:
             "tools": {"components": [{"type": "application", "name": "oss-intake osquery collector",
                                       "version": TOOL_VERSION}]},
             "component": {"type": "device", "name": host},
-            # oss-intake reads this to say that a Mac listing no browser extensions may be one osquery could
-            # not read (no Full Disk Access).
-            **({"properties": [{"name": "oss-intake:platform", "value": platform}]} if platform else {}),
+            # oss-intake reads these to say that a Mac listing no browser extensions may be one osquery could
+            # not read (no Full Disk Access): the platform, and which browser tables were read at all.
+            "properties": [p for p in (
+                {"name": "oss-intake:platform", "value": platform} if platform else None,
+                {"name": "oss-intake:browser-tables", "value": ",".join(looked)} if looked else None) if p],
         },
         "components": comps,
     }
