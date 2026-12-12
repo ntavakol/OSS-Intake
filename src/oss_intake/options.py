@@ -67,9 +67,14 @@ class UsageError(Exception):
     pass
 
 
+_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+
+
 def log(msg: str, quiet: bool = False, force: bool = False) -> None:
+    """A line to stderr. Control characters (from an SBOM's host names or addresses, say) are shown as ?, so they
+    cannot drive the terminal."""
     if force or not quiet:
-        print(f"[oss-intake] {msg}", file=sys.stderr)
+        print(f"[oss-intake] {_CONTROL.sub('?', msg)}", file=sys.stderr)
 
 
 def validate_image(value: str) -> str:

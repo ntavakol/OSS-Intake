@@ -25,10 +25,11 @@ What osquery does not see, and what oss-intake cannot check, is said rather than
   - VS Code extensions (and those of Cursor, VSCodium, Windsurf and the other editors osquery reads) are
     written as pkg:vscode-extension/publisher/name@version; oss-intake checks them against the VS Code
     Marketplace removal list and Open VSX by ID and version, not their files.
-  - Browser extensions (Chrome, Edge and Brave; Firefox; Safari) have no purl oss-intake can check; they are
-    written with oss-intake:browser properties (browser, ID, and for Chromium the manifest osquery read), and
-    oss-intake checks them against its known-bad list and grades what each manifest asks for. Extensions of
-    other Chromium browsers osquery reads (Opera, Vivaldi, Arc and others) are listed as not checked.
+  - Browser extensions (Chrome, Edge and Brave with their beta, dev and canary channels; Firefox; Safari) have
+    no purl oss-intake can check; they are written with oss-intake:browser properties (browser, ID, and for
+    Chromium the manifest osquery read), and oss-intake checks them against its known-bad list and grades what each
+    manifest asks for. Extensions of other Chromium browsers osquery reads (Opera, Vivaldi, Arc and others) are
+    listed as not checked.
   - On macOS, osquery returns no rows, not an error, for a browser profile it may not read: osqueryd needs
     Full Disk Access. The platform is written in the SBOM so oss-intake can say so.
 
@@ -71,11 +72,13 @@ QUERIES = {
                          "FROM users CROSS JOIN chrome_extensions e USING (uid)",
     "firefox_addons": "SELECT a.identifier, a.name, a.version, a.type, a.active, a.disabled, a.location, "
                       "a.source_url FROM users CROSS JOIN firefox_addons a USING (uid)",
-    "safari_extensions": "SELECT s.identifier, s.name, s.version FROM users CROSS JOIN safari_extensions s "
-                         "USING (uid)",
+    "safari_extensions": "SELECT s.identifier, s.name, s.version, s.developer_id FROM users "
+                         "CROSS JOIN safari_extensions s USING (uid)",
 }
 # The Chromium browsers oss-intake checks (osquery's browser_type); the others it reads are listed as not checked.
-CHROMIUM = ("chrome", "edge", "brave")
+CHROMIUM = {"chrome": "chrome", "chrome_beta": "chrome", "chrome_dev": "chrome", "chrome_canary": "chrome",
+            "edge": "edge", "edge_beta": "edge", "edge_dev": "edge", "edge_canary": "edge",
+            "brave": "brave", "brave_beta": "brave", "brave_nightly": "brave"}  # a channel shares its browser's store
 MAX_MANIFEST = 512 * 1024  # characters; a larger manifest is left out, and the note says so
 _EXT_ID = re.compile(r"^(?P<ns>[A-Za-z0-9][\w-]*)\.(?P<name>[A-Za-z0-9][\w.-]*)$")
 NOT_CHECKED = {
@@ -396,10 +399,12 @@ def browser_components(tables: dict[str, list[dict]], notes: list[str]) -> list[
         if kind not in CHROMIUM:
             other[kind or "unnamed"] = other.get(kind or "unnamed", 0) + 1
             out.append(_component(name or ident, version, None, {
+                "oss-intake:browser-other": kind or "unnamed",
                 "oss-intake:not-checked": f"an extension of {kind or 'a Chromium browser osquery did not name'}: "
                                           "oss-intake checks Chrome, Edge and Brave extensions"}))
             continue
-        props = {"oss-intake:browser": kind, "oss-intake:browser-extension-id": ident,
+        props = {"oss-intake:browser": CHROMIUM[kind], "oss-intake:browser-extension-id": ident,
+                 "oss-intake:browser-channel": kind if kind != CHROMIUM[kind] else "",
                  "oss-intake:turned-on": _yes_no(r.get("state"), "1", "0"),
                  "oss-intake:in-profile": _yes_no(r.get("referenced"), "1", "0"),
                  "oss-intake:from-store": _yes_no(r.get("from_webstore"), "true", "false"),
@@ -426,8 +431,11 @@ def browser_components(tables: dict[str, list[dict]], notes: list[str]) -> list[
     for r in tables.get("safari_extensions", []):
         ident = str(r.get("identifier") or "").strip()
         if ident:
+            team = str(r.get("developer_id") or "").strip()[:20]
             out.append(_component(str(r.get("name") or "").strip() or ident, str(r.get("version") or "").strip(),
-                                  None, {"oss-intake:browser": "safari", "oss-intake:browser-extension-id": ident}))
+                                  None, {k: v for k, v in {"oss-intake:browser": "safari",
+                                                           "oss-intake:browser-extension-id": ident,
+                                                           "oss-intake:safari-team": team}.items() if v}))
     if other:
         notes.append("extensions of browsers oss-intake does not check, listed as not checked: "
                      + ", ".join(f"{n} {k}" for k, n in sorted(other.items())))

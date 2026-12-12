@@ -560,3 +560,92 @@ def test_an_old_version_chrome_left_on_disk_is_a_leftover_copy_not_installed(tmp
     md = (reports / "summary.md").read_text(encoding="utf-8")
     assert "| 1.0.112 | 1: mac-01 | on 1 |" in md
     assert "| 1.0.111 | 1: mac-01 | leftover copy on 1 (not installed) |" in md
+
+
+# ------------------------------------------------------------------------------------------- the review (13 Dec)
+
+@pytest.mark.parametrize("mv", ["³", "٣", "３"])
+def test_review_a_manifest_version_of_non_ascii_digits_is_refused_not_a_crash(mv):
+    """Review 1: str.isdigit() accepts superscripts and other scripts' digits, which int() refuses: the run crashed."""
+    from oss_intake import browserext
+
+    assert browserext.from_osquery(json.dumps({"manifest_version": mv, "name": "x", "version": "1"})) is None
+
+
+@pytest.mark.parametrize("channel, browser", [("chrome_beta", "chrome"), ("chrome_dev", "chrome"),
+                                              ("chrome_canary", "chrome"), ("edge_beta", "edge"),
+                                              ("edge_dev", "edge"), ("edge_canary", "edge"),
+                                              ("brave_beta", "brave"), ("brave_nightly", "brave")])
+def test_review_beta_dev_and_canary_channels_are_checked_as_their_browser(tmp_path, channel, browser):
+    """Review 2: osquery names each channel (its kChromeBrowserTypeToString); they share their browser's store and
+    IDs, so a known-bad extension in Chrome Beta was never checked."""
+    from oss_intake import cli
+
+    from .conftest import FakeHttp
+
+    rows = [_chrome_row(CYBERHAVEN, "24.10.4", browser=channel)]
+    out = _browser_sbom(tmp_path, "mac-01", {"chrome_extensions": rows})
+    _, _, info = sbom.read(out)
+    assert [(x["browser"], x["channel"]) for x in info["browser_extensions"]] == [(browser, channel)]
+    code = cli.main(["--path", str(out), "--out", str(tmp_path / "r"), "--as-of", "2026-12-13", "--fail-on",
+                     "malicious"], http=FakeHttp())
+    assert code == cli.EXIT_THRESHOLD
+
+
+def test_review_a_mac_whose_extensions_were_all_not_checked_is_not_called_unreadable(tmp_path):
+    """Review 3: a Mac with only Opera extensions (listed as not checked), or only components that were refused,
+    was named as one osquery might not have read."""
+    out = _browser_sbom(tmp_path, "mac-01", {"chrome_extensions": [_chrome_row("a" * 32, browser="opera")]})
+    _browser_sbom(tmp_path, "mac-02", {"chrome_extensions": [_chrome_row("b" * 32)]})
+    _, _, info = sbom.read(out)
+    assert info["macs_without_browser_extensions"] == []
+
+
+def test_review_one_extension_version_with_two_manifests_is_one_row_and_one_act_now(tmp_path):
+    """Review 4: the grouping key held the manifest, so one known-bad version on two machines that reported it
+    differently (a hash on one, none on the other) became two rows, two alerts and Act now 2."""
+    from oss_intake import cli
+
+    from .conftest import FakeHttp
+
+    _browser_sbom(tmp_path, "m1", {"chrome_extensions": [_chrome_row(CYBERHAVEN, "24.10.4")]})
+    out = _browser_sbom(tmp_path, "m2", {"chrome_extensions": [_chrome_row(CYBERHAVEN, "24.10.4", manifest_hash="")]})
+    _, _, info = sbom.read(out)
+    assert len(info["browser_extensions"]) == 1 and info["browser_extensions"][0]["systems"] == ["m1", "m2"]
+    reports = tmp_path / "reports"
+    cli.main(["--path", str(out), "--out", str(reports), "--as-of", "2026-12-13"], http=FakeHttp())
+    a = json.loads((reports / "assessment.json").read_text(encoding="utf-8"))
+    assert sum(1 for w in a["warnings"] if w.startswith("BROWSER EXTENSION ON THE KNOWN-BAD LIST")) == 1
+    html = (reports / "executive-summary.html").read_text(encoding="utf-8")
+    assert '<div class="k">Act now</div><div class="v">1</div>' in html
+
+
+def test_review_control_characters_from_an_sbom_do_not_reach_the_terminal(tmp_path, capsys):
+    """Review 6: an escape sequence in a host name or an update address was printed to stderr as it was."""
+    from oss_intake import cli
+
+    from .conftest import FakeHttp
+
+    evil = "https://evil.example/\x1b]0;owned\x07u"
+    manifest = {"manifest_version": "3", "name": "Example", "version": "1.0", "update_url": evil}
+    out = _browser_sbom(tmp_path, "mac\x1b[31m-01", {"chrome_extensions": [
+        _chrome_row("b" * 32, manifest=manifest, update_url=evil)]})
+    cli.main(["--path", str(out), "--out", str(tmp_path / "r"), "--as-of", "2026-12-13"], http=FakeHttp())
+    err = capsys.readouterr().err
+    assert "evil.example" in err and "\x1b" not in err and "\x07" not in err
+
+
+def test_review_a_safari_entry_keyed_with_its_team_is_matched_across_a_fleet(tmp_path, monkeypatch):
+    """Review 7: safari.assess matches 'bundle (TEAM)' and the bare bundle ID; the fleet view had no team, so an
+    entry keyed with one was missed. osquery's developer_id column gives it."""
+    from oss_intake import browserext, integrity
+
+    listed_bad = integrity.load_known_bad()
+    listed_bad["safari_extensions"] = [{"id": "com.example.app.extension (ABCDE12345)", "name": "x", "versions": ["*"],
+                                        "reference": "https://example.org/advisory", "note": "test entry"}]
+    monkeypatch.setattr(integrity, "load_known_bad", lambda: listed_bad)
+    sf = [{"identifier": "com.example.app.extension", "name": "Web", "version": "1.2", "developer_id": "ABCDE12345"}]
+    out = _browser_sbom(tmp_path, "mac-01", {"safari_extensions": sf})
+    _, _, info = sbom.read(out)
+    got = browserext.assess_listed(info["browser_extensions"])["extensions"]
+    assert got[0]["known_bad"]

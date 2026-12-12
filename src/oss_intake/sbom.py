@@ -34,6 +34,7 @@ oss-intake:browser-tables names the browser tables the collector read (even with
 
 from __future__ import annotations
 
+import hashlib
 import re
 from collections import deque
 from pathlib import Path
@@ -333,12 +334,17 @@ def read(path: Path) -> tuple[list[dict], dict, dict]:
             info["components"] += 1
             if info["components"] > MAX_COMPONENTS:
                 raise InputError(f"more than {MAX_COMPONENTS} components; split the SBOMs into smaller sets")
-            if not raw_purl and BROWSER_PROP in props:
+            if not raw_purl and (BROWSER_PROP in props or "oss-intake:browser-other" in props):
+                # Any browser component, checked or not, shows osquery could read that system's profiles.
+                browser_systems.add(system)
+                if BROWSER_PROP not in props:
+                    info["not_checked"].append({"component": (name or "")[:200], "system": system,
+                                                "reason": props.get("oss-intake:not-checked", "")[:300]
+                                                or "an extension of a browser oss-intake does not check"})
+                    continue
                 why = _browser_entry(browser, props, name, system)
                 if why:
                     info["not_checked"].append({"component": (name or "")[:200], "system": system, "reason": why})
-                else:
-                    browser_systems.add(system)
                 continue
             if (raw_purl or "").lower().startswith("pkg:vscode-extension/"):
                 ext = _VSCODE.match(raw_purl)
@@ -377,10 +383,13 @@ def read(path: Path) -> tuple[list[dict], dict, dict]:
     info["packages"] = len(found)
     info["vscode_extensions"] = [{"id": ext_shown[(k, v)], "version": v, "systems": sorted(s)}
                                  for (k, v), s in sorted(extensions.items())]
-    info["browser_extensions"] = [{**e, "systems": sorted(e["systems"]), "on": sorted(e["on"]),
-                                   "off": sorted(e["off"]), "from_store": sorted(e["from_store"]),
-                                   "not_from_store": sorted(e["not_from_store"]), "leftover": sorted(e["leftover"])}
-                                  for _, e in sorted(browser.items())]
+    info["browser_extensions"] = [
+        {**{k: v for k, v in e.items() if k not in ("channels", "manifest_keys")},
+         "systems": sorted(e["systems"]), "on": sorted(e["on"]), "off": sorted(e["off"]),
+         "from_store": sorted(e["from_store"]), "not_from_store": sorted(e["not_from_store"]),
+         "leftover": sorted(e["leftover"]), "channel": ", ".join(sorted(e["channels"])),
+         "manifests_seen": max(1, len(e["manifest_keys"]))}
+        for _, e in sorted(browser.items())]
     # Macs that list no browser extensions: osquery returns none for a profile it may not read. Named when the
     # collector read the browser tables for that Mac, or when other systems list some (an older pack may not ask).
     info["macs_without_browser_extensions"] = sorted(m for m in macs - browser_systems if browser or m in looked)
@@ -417,7 +426,9 @@ def _browser_entry(found: dict, props: dict, name: str, system: str) -> str:
     if not (_PRINTABLE.match(shown) and _PRINTABLE.match(version)) or len(version) > 100:
         return "its name or version holds control characters, or the version is over 100 characters"
     digest = props.get("oss-intake:manifest-sha256", "").strip().lower()
-    key = (kind, ext_id.lower() if kind != "firefox" else ext_id, version, digest or manifest)
+    # One row per extension version: machines that report its manifest differently (a hash or none, an older
+    # osquery) are the same extension. The first manifest is graded; how many were seen is kept.
+    key = (kind, ext_id.lower() if kind != "firefox" else ext_id, version)
     if key not in found and len(found) >= MAX_EXTENSIONS:
         raise InputError(f"more than {MAX_EXTENSIONS} browser extension versions; split the SBOMs")
     e = found.setdefault(key, {
@@ -427,7 +438,15 @@ def _browser_entry(found: dict, props: dict, name: str, system: str) -> str:
         "addon_location": props.get("oss-intake:addon-location", "")[:60],
         "source_url": props.get("oss-intake:source-url", "")[:300],
         "systems": set(), "on": set(), "off": set(), "from_store": set(), "not_from_store": set(),
-        "leftover": set()})
+        "leftover": set(), "channels": set(), "manifest_keys": set(),
+        "team": props.get("oss-intake:safari-team", "")[:20]})
+    if manifest or digest:
+        e["manifest_keys"].add(digest or hashlib.sha256(manifest.encode("utf-8", "replace")).hexdigest())
+    if manifest and not e["manifest"]:
+        e["manifest"] = manifest
+    channel = props.get("oss-intake:browser-channel", "").strip().lower()[:40]
+    if channel:
+        e["channels"].add(channel)
     e["systems"].add(system)
     on = props.get("oss-intake:turned-on", "").strip().lower()
     if on in ("yes", "no"):

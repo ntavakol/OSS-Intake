@@ -8,7 +8,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
 ### Added
 
 - Browser extensions across many machines, from osquery: the osquery collector and its query pack read
-  `chrome_extensions` (Chrome, Edge and Brave, with each manifest), `firefox_addons` and `safari_extensions`
+  `chrome_extensions` (Chrome, Edge and Brave and their beta, dev and canary channels, with each manifest), `firefox_addons` and `safari_extensions`
   for every user. oss-intake lists each extension version once with the machines that have it, checks it
   against the known-bad list (`--fail-on malicious`), and grades each Chromium manifest's permissions and
   set-up. On macOS, osquery returns no rows without Full Disk Access, so a Mac that lists no browser

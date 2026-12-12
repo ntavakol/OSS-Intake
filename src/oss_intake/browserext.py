@@ -883,7 +883,7 @@ def from_osquery(text: str) -> tuple[dict, str] | None:
     if not isinstance(data, dict):
         return None
     mv = data.get("manifest_version")
-    if isinstance(mv, str) and mv.isdigit() and len(mv) < 4:
+    if isinstance(mv, str) and re.fullmatch(r"[0-9]{1,3}", mv):  # isdigit() takes superscripts, which int() refuses
         data["manifest_version"] = int(mv)
     raw = json.dumps(data, indent=1, ensure_ascii=False)
     parsed = parse_manifest(raw.encode("utf-8"))
@@ -930,10 +930,15 @@ def assess_listed(listed: list[dict], macs_without: list[str] | None = None) -> 
             e["counted_only"] = e["built_in"] or e["addon_type"] not in ("extension", "not recorded")
         else:
             e["update_source"] = "with its app"
+            e["team"] = x.get("team", "")
         e["tier"] = _highest([p["tier"] for p in e["permissions"] if not p["optional"]]
                              + [sig["tier"] for sig in e["signals"]])
-        e["known_bad"] = integrity.known_bad_extension(e["id"], e["version"], _SECTION.get(x["browser"],
-                                                                                          "browser_extensions"))
+        section = _SECTION.get(x["browser"], "browser_extensions")
+        e["known_bad"] = integrity.known_bad_extension(e["id"], e["version"], section)
+        if not e["known_bad"] and e.get("team"):  # Safari entries may name the team, as safari.assess matches them
+            e["known_bad"] = integrity.known_bad_extension(f"{e['id']} ({e['team']})", e["version"], section)
+        e["channel"] = x.get("channel", "")
+        e["manifests_seen"] = x.get("manifests_seen", 1)
         if e["known_bad"]:
             e["counted_only"] = False  # whatever it is, a listed one is shown
         found.append(e)
