@@ -327,6 +327,12 @@ oss-intake --path ./extension.crx --out ./reports                      # a .crx 
 oss-intake --path ./my-extension --out ./reports                       # an unpacked extension's folder
 ```
 
+Across many machines, the
+[osquery collector](https://github.com/ntavakol/OSS-Intake/tree/main/examples/osquery) turns each machine's Chrome,
+Edge, Brave, Firefox and Safari extensions into an SBOM, and `oss-intake --path ./sboms` lists each extension version
+once with the machines that have it (see [SBOMs](#sboms)). From osquery
+the files are not seen: Chromium manifests are graded, Firefox and Safari are checked by ID and version.
+
 Extensions for Chromium browsers (Chrome, Edge and Brave) are checked statically: what each extension's manifest asks
 for and how it is set up. Nothing in an extension is run, and what it does once running is not assessed. oss-intake
 takes a `.crx` file (recognised by its `Cr24` header), an unpacked extension's folder (a `manifest.json` with a name,

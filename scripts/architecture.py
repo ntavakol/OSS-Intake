@@ -20,7 +20,7 @@ INPUTS = [
     ("SBOMs and inventories", "CycloneDX, SPDX, CSV, Excel"),
     ("IDE extensions", "VS Code, JetBrains"),
     ("Browser extensions", "Chrome, Edge, Brave, Firefox, Safari"),
-    ("Collectors", "osquery fleet, Nexus proxy cache"),
+    ("Collectors", "osquery: packages, extensions; Nexus"),
 ]
 STEPS = [
     ("1  Verify scanners", ["checksums, Sigstore,", "signed known-bad list"]),
