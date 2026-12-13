@@ -1,7 +1,7 @@
 # The sdist carries what the test suite needs, so `pytest` runs from an unpacked sdist.
 graft tests
 graft examples
-include scripts/readme_sync.py scripts/self_inventory.py scripts/release_sbom.py
+include scripts/readme_sync.py scripts/self_inventory.py scripts/release_sbom.py scripts/refresh_jslibs.py
 include requirements/runtime.txt requirements/dev.txt requirements/fuzz.txt
 include CHANGELOG.md BACKLOG.md CONTRIBUTING.md SECURITY.md docs/guide.md
 # Says why a secret scanner's hit in tests/fixtures (a key quoted in a published advisory) is not a secret.
