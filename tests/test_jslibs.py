@@ -493,3 +493,31 @@ def test_no_false_warning_that_osv_was_not_queried_when_it_was_for_copied_librar
     a = json.loads((tmp_path / "out" / "assessment.json").read_text(encoding="utf-8"))
     assert any(f["id"] == "GHSA-test-jq01-aaaa" for f in a["findings"])
     assert not any("so OSV was not queried" in w for w in a["warnings"]), a["warnings"]
+
+
+def test_advisories_osv_cannot_have_still_come_from_retire_js_for_a_library_osv_is_asked_about():
+    """ckeditor is asked of OSV, but 14 of retire.js's 15 ckeditor advisories have no GitHub advisory ID, so OSV
+    does not have them: they come from retire.js's ranges, under the same package URL so rows that share a CVE
+    with an OSV advisory merge with it."""
+    purls, ranged = jslibs.lookups([("ext/ckeditor.js", {"library": "ckeditor", "version": "4.5.0"})])
+    assert list(purls) == ["pkg:npm/ckeditor@4.5.0"]
+    assert len(ranged) >= 5
+    assert {f.purl for f in ranged} == {"pkg:npm/ckeditor@4.5.0"} and {f.package for f in ranged} == {"ckeditor"}
+    assert not any(v.get("identifiers", {}).get("githubID")
+                   for v in jslibs.data()["libraries"]["ckeditor"]["vulnerabilities"])
+
+
+def test_the_refresh_script_keeps_the_advisories_osv_cannot_have_for_a_library_it_asks():
+    import importlib.util
+
+    path = Path(__file__).resolve().parent.parent / "scripts" / "refresh_jslibs.py"
+    spec = importlib.util.spec_from_file_location("refresh_jslibs", path)
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    repo = {"mixed": {"vulnerabilities": [{"below": "2.0.0", "identifiers": {"githubID": "GHSA-test-aaaa-bbbb"}},
+                                          {"below": "1.5.0", "identifiers": {"CVE": ["CVE-2099-0002"]}}],
+                      "extractors": {"filename": ["mixed-(§§version§§)\\.js"]}}}
+    lib = mod.build(repo, "a" * 40, "2026-12-11")["libraries"]["mixed"]
+    assert lib["osv"] is True
+    assert [v["identifiers"] for v in lib["vulnerabilities"]] == [{"CVE": ["CVE-2099-0002"]}]

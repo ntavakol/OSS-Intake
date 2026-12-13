@@ -14,7 +14,8 @@ SHA-1 of its content, or a regular expression over its content. This keeps, for 
 - filename, hashes: as retire.js has them;
 - npm: the npm package OSV is asked about (retire.js's npmname, else its key when that is a valid npm name), and
   osv: whether it is asked. A library whose advisories in retire.js have no GitHub advisory ID is not in OSV's npm
-  data, or not under that name; for those, vulnerabilities keeps retire.js's own version ranges.
+  data, or not under that name; for those, vulnerabilities keeps retire.js's own version ranges. For a library that
+  is asked, vulnerabilities keeps the advisories with no GitHub advisory ID, which OSV does not have.
 JavaScript patterns that Python's re cannot compile are left out and counted. The output records the commit.
 """
 
@@ -97,12 +98,14 @@ def build(repo: dict, commit: str, date: str) -> dict:
         ghsa = any((v.get("identifiers") or {}).get("githubID") for v in vulns)
         lib["npm"] = npm
         lib["osv"] = bool(npm) and (ghsa or not vulns)
-        if not lib["osv"]:
+        # For a library asked of OSV, the advisories with no GitHub advisory ID, which OSV's npm data does not have.
+        kept = [v for v in vulns if not lib["osv"] or not (v.get("identifiers") or {}).get("githubID")]
+        if kept:
             lib["vulnerabilities"] = [
                 {k: v[k] for k in ("atOrAbove", "below", "excludes", "severity") if k in v}
                 | {"identifiers": {k: v["identifiers"][k] for k in IDENTIFIERS if k in (v.get("identifiers") or {})},
                    "info": [u for u in (v.get("info") or []) if isinstance(u, str) and u.startswith("http")][:3]}
-                for v in vulns]
+                for v in kept]
         libraries[key] = lib
     return {
         "source": {"project": "retire.js", "url": "https://github.com/RetireJS/retire.js", "commit": commit,
