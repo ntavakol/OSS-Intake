@@ -3145,3 +3145,51 @@ def test_a_client_that_cannot_download_leaves_the_shipped_list(monkeypatch, fres
     integrity = fresh_known_bad
     monkeypatch.setattr(integrity.shutil, "which", lambda name: "/usr/bin/cosign")
     assert integrity.refresh_known_bad(Http())["source"] == "bundled"
+
+
+# ------------------------------------------------------------------------------- 13 Dec: EOL OS, Bioconductor
+
+def test_an_end_of_life_base_os_leads_the_report(tmp_path, fixtures):
+    """Trivy marks an OS release its data no longer supports with Metadata.OS.EOSL (pkg/fanal/types/artifact.go);
+    oss-intake said nothing about it, so an image on a dead release read like any other."""
+    report = json.loads((fixtures / "trivy.json").read_text(encoding="utf-8"))
+    report["Metadata"]["OS"] = {"Family": "ubuntu", "Name": "18.04", "EOSL": True}
+    saved = tmp_path / "trivy-eol.json"
+    saved.write_text(json.dumps(report), encoding="utf-8")
+    out = tmp_path / "o"
+    argv = ["--image", "example/webapp:2.0.0", "--from-trivy-json", str(saved), "--from-grype-json",
+            str(fixtures / "grype.json"), "--out", str(out), "--as-of", "2026-12-13"]
+    assert cli.main(argv, http=FakeHttp()) == cli.EXIT_OK
+    a = json.loads((out / "assessment.json").read_text(encoding="utf-8"))
+    eol = [w for w in a["warnings"] if w.startswith("BASE OS IS END OF LIFE")]
+    assert eol == ["BASE OS IS END OF LIFE: ubuntu 18.04 no longer gets security fixes from its vendor (Trivy's "
+                   "data), so its vulnerabilities stay open whatever the image's age. Move the image to a supported "
+                   "release"]
+    assert a["scan_info"]["os_eosl"] is True
+    assert "BASE OS IS END OF LIFE" in (out / "summary.md").read_text(encoding="utf-8")
+
+
+def test_a_supported_base_os_says_nothing(tmp_path, fixtures):
+    out = tmp_path / "o"
+    run(tmp_path, fixtures, FakeHttp(), "--out", str(out))
+    a = json.loads((out / "assessment.json").read_text(encoding="utf-8"))
+    assert not any("END OF LIFE" in w for w in a["warnings"]) and a["scan_info"]["os_eosl"] is False
+
+
+def test_bioconductor_packages_say_osv_publishes_no_advisories_for_them(tmp_path):
+    """OSV lists a Bioconductor ecosystem but publishes no advisories for it yet (Dependency-Track #7345; the R
+    Consortium feed covers "CRAN today, and Bioconductor once OSV publishes it"), so they stay not checked, with
+    that reason rather than one that reads as if only CRAN were in scope."""
+    lock = tmp_path / "renv.lock"
+    pkgs = {"jsonlite": {"Package": "jsonlite", "Version": "1.8.0", "Source": "Repository", "Repository": "CRAN"},
+            "Biobase": {"Package": "Biobase", "Version": "2.62.0", "Source": "Bioconductor",
+                        "Repository": "Bioconductor 3.18"},
+            "mine": {"Package": "mine", "Version": "0.1.0", "Source": "GitHub"}}
+    lock.write_text(json.dumps({"R": {"Version": "4.5.1"}, "Bioconductor": {"Version": "3.18"}, "Packages": pkgs}),
+                    encoding="utf-8")
+    out = tmp_path / "o"
+    assert cli.main(["--path", str(lock), "--out", str(out), "--as-of", "2026-12-13"], http=FakeHttp()) == cli.EXIT_OK
+    w = json.loads((out / "assessment.json").read_text(encoding="utf-8"))["warnings"]
+    assert "1 Bioconductor package(s) were not checked: OSV publishes no Bioconductor advisories yet: Biobase" in w
+    assert any(x.startswith("1 renv package(s) from other sources were not checked") and "mine (GitHub)" in x
+               for x in w)

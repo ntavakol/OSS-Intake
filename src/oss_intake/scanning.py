@@ -221,9 +221,14 @@ def run(args, chosen, out, net, scanners_meta, warnings):
     if args.path_kind == "renv":
         purls, skipped = inputs.renv_purls(Path(args.path))
         args.renv_unchecked = skipped
-        if skipped:
-            warnings.append(f"{len(skipped)} renv package(s) not from CRAN were not checked (OSV's R advisories "
-                            f"cover CRAN): {', '.join(skipped[:8])}{' ...' if len(skipped) > 8 else ''}")
+        bioc = [s.removesuffix(" (Bioconductor)") for s in skipped if s.endswith(" (Bioconductor)")]
+        other = [s for s in skipped if not s.endswith(" (Bioconductor)")]
+        if bioc:  # OSV lists a Bioconductor ecosystem but publishes no advisories for it yet (BACKLOG)
+            warnings.append(f"{len(bioc)} Bioconductor package(s) were not checked: OSV publishes no Bioconductor "
+                            f"advisories yet: {', '.join(bioc[:8])}{' ...' if len(bioc) > 8 else ''}")
+        if other:
+            warnings.append(f"{len(other)} renv package(s) from other sources were not checked (OSV's R advisories "
+                            f"cover CRAN): {', '.join(other[:8])}{' ...' if len(other) > 8 else ''}")
         if net and purls:
             try:
                 groups.append(osv_mod.scan(net, purls))

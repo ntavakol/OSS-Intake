@@ -27,7 +27,8 @@ a package that was clean when approved can later turn out vulnerable or compromi
 - Dependency-Track as a source: pull every project's SBOM through its API (it already takes oss-intake's VEX).
 
 ## Inputs
-- Bioconductor packages in an `renv.lock` (OSV has a Bioconductor ecosystem).
+- Bioconductor packages in an `renv.lock`: check them once OSV publishes Bioconductor advisories (13 Dec: its schema
+  lists the ecosystem, but no advisories are published yet; they are listed as not checked with that reason).
 
 ## Browser extensions (agreed 23 Nov)
 Scope: oss-intake checks browser extensions statically (what the files ask for and contain). What an extension
@@ -63,8 +64,6 @@ does once running is behaviour analysis, which belongs to Ashprint, a separate p
   licences, and shipped rules would need keeping current). Rule files are input: size and time limits, and a
   rule that does not compile is a clear error. Not rule generation: for a known-bad package the hash is the
   better indicator.
-- Amazon Linux fix dates, next step (ALAS for AL2023 and AL2 core shipped 12 Nov): AL2 Extras repositories
-  (kernel-5.10, docker and others), whose advisories (ALAS2KERNEL-5.10-...) are in their own updateinfo.
 
 ## Ideas (not agreed)
 - An approved-baseline store: keep what was approved (an extension's permissions, hosts and signals at the version

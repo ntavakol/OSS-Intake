@@ -205,8 +205,8 @@ archive's `pom.properties`; the strongest of SHA-512, SHA-256 and SHA-1 it publi
 and leads the report; a match proves only that the file is the published one, not that it is safe. A fat JAR
 that bundles several projects cannot be checked this way. `--no-registry-check` or `--offline` skips it. Lockfiles the scanners understand (Python, npm, Maven, Go, Rust, PHP,
 Ruby, .NET) are scanned with Trivy `fs`. An R `renv.lock` is read by oss-intake and checked against OSV's CRAN
-advisories, since neither scanner reads it; packages from Bioconductor, GitHub or local sources are listed as
-not checked. A folder, a source checkout or built artifacts, is scanned by Trivy in both modes (`rootfs` for JARs
+advisories, since neither scanner reads it; packages from GitHub or local sources are listed as not checked, and
+so are Bioconductor packages, as OSV publishes no Bioconductor advisories yet. A folder, a source checkout or built artifacts, is scanned by Trivy in both modes (`rootfs` for JARs
 and binaries, `fs` for lockfiles) and the results put together, so a whole repository can be passed; Grype
 reads both kinds itself. Release lag needs
 the project's release: `--repo` with `--release-tag`, or `--release-date`.

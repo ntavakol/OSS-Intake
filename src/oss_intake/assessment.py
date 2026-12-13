@@ -110,6 +110,11 @@ def assess(args, chosen, out, net, scanners_meta, warnings, groups, trivy_report
     """Stages 3 to 5 of a scan, in order: merge, project health, the release date, enrichment, release age,
     decisions, which checks ran, triage and --min-severity, lag and likelihood, the reports, then the exit code.
     warnings is shared by every step and ends up in every report, in the order the steps add to it."""
+    if scan_info.get("os_eosl"):  # after the alerts already found, before the rest
+        at = next((i for i, w in enumerate(warnings) if not w.split(":", 1)[0].isupper()), len(warnings))
+        warnings.insert(at, f"BASE OS IS END OF LIFE: {scan_info.get('os') or 'the image OS'} no longer gets security "
+                            "fixes from its vendor (Trivy's data), so its vulnerabilities stay open whatever the "
+                            "image's age. Move the image to a supported release")
     findings, reach_stats, flagged, flag_at = _merge(args, groups, warnings)
     enabled = [s for s in ("trivy", "grype", "osv") if scanners_meta[s].get("enabled")]
     health, sc = _health(args, net, as_of, warnings)
