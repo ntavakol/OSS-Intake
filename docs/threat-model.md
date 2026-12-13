@@ -348,8 +348,14 @@ the honesty of the report (an extension that hides what it asks for, or claims a
   compared.
 - The `.crx` signature check needs the signatures extra; without it, only what needs no cryptography is checked,
   as the report says. Installed extensions have no signature left to check.
-- JavaScript libraries copied in as plain files are not recognised by the scanners, so their known
-  vulnerabilities are not reported; the report says so.
+- JavaScript libraries copied in as plain files are recognised only as far as retire.js's patterns go (file name,
+  a banner in the first 2 KB, exact content): a library they do not know, or one changed or bundled with other
+  code, is not, and its vulnerabilities are not reported. A minified file with no banner is listed; `--deep-js`
+  reads it with the patterns for minified code.
+- Some of those patterns take time that grows with the square of a line's length, so a crafted file could hold a
+  scan for hours. They run only with `--deep-js`, each file in a separate process that is stopped at
+  `--deep-js-timeout` and reported as not checked. The banner and file name patterns run in the scan's own process
+  on at most 2 KB and a file name; a retire.js refresh is read for new ones that backtrack badly (CLAUDE.md).
 - Firefox: the `.xpi` signature check follows Firefox's default policy; a Firefox build set to stricter or looser
   `security.signed_app_signatures.policy` decides differently. Revocation (Mozilla's add-on blocklist) is not
   checked: a signed extension Mozilla later blocked is reported as signed, unless the known-bad list names it.

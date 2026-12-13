@@ -118,7 +118,12 @@ example). The release commit, before tagging, also: regenerates `site/builder/op
 (`python scripts/export_options.py`; pages.yml refuses a tag it does not match), rebuilds the live sample
 (`sh examples/compromised-npm/build.sh`), refreshes Amazon's signed metadata fixture
 (`python scripts/record_al2023_signature.py`; it exits 1, changing nothing, if the live signature no longer verifies
-with the bundled key, which must then be looked at before releasing), and updates the pinned version in
+with the bundled key, which must then be looked at before releasing), refreshes the bundled retire.js data
+(`git clone --depth 1 https://github.com/RetireJS/retire.js ../retire.js`, or `git -C ../retire.js pull`, then
+`python scripts/refresh_jslibs.py ../retire.js`; read the diff of `src/oss_intake/data/jslibs.json` before
+committing it: banner and file name patterns run in-process on every extension file with no time limit, so a new
+one must not backtrack badly, and the script's list of skipped patterns and any library whose `osv` flag changed
+need a look), and updates the pinned version in
 `examples/scheduled-rescan/oss-intake-rescan.yml` (a test checks it matches). The `github-pages` environment must
 allow `v*` tags to deploy (repository settings, Environments); a site-only fix is published with a manual run of
 pages.yml for the current release tag. `BACKLOG.md` holds agreed open work;
