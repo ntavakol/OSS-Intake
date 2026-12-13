@@ -257,6 +257,10 @@ extensions. There is no vulnerability database for extensions, so oss-intake rep
   lists it (Pylance, for one, ships SPDX SBOMs of its bundled tools), and the report counts them per extension. An
   extension whose code is bundled into one file (a large main file) hides its own dependencies; the report says
   so, even when it also ships packages the scanners see.
+- **JavaScript libraries copied into its own files** (a webview's `jquery.min.js`, say), recognised by file name,
+  banner comment or exact content and looked up as for [browser extensions](#browser-extensions). Minified files
+  are not flagged and `--deep-js` does not apply: most VS Code extensions bundle their code, which the bundled note
+  above already covers.
 - **Old versions** that VS Code has replaced but not yet deleted (listed in the extensions folder's `.obsolete`
   file, which is read only there, never inside an extension) are marked as not in use: checked against the removal
   list, left out of the indicator tables and warnings.
@@ -380,8 +384,22 @@ Each extension is reported with:
   the Cyberhaven extension's malicious 24.10.4 update (December 2024) and the 18 Chrome and Edge extensions of the
   RedDirection campaign (July 2025), which are listed for every version, as they were removed from the stores.
 - **The packages it ships**, scanned like any folder and counted against the extension. The scanners find only
-  packages a `package.json` or lockfile describes: a JavaScript library copied in as a plain file (such as
-  `jquery.min.js`), which is how most extensions ship them, is not recognised, and the report says so.
+  packages a `package.json` or lockfile describes; see the next item for libraries copied in as plain files.
+- **JavaScript libraries copied in as plain files** (such as `jquery.min.js`), which is how most extensions ship
+  them, recognised with [retire.js](https://github.com/RetireJS/retire.js)'s patterns (bundled, see
+  [Data sources](#data-sources-and-their-terms)): by the file's name (`jquery-3.4.1.min.js`), by the banner
+  comment in the first 2 KB of a `.js` file (`/*! jQuery v3.4.1 ...`), or by the file's exact content (SHA-1).
+  Each library found is looked up in OSV by its npm package name and its findings are counted against the
+  extension, under the file; the few libraries retire.js knows that OSV cannot be asked about (no GitHub advisory
+  for them in retire.js's data, or no npm name) are checked against retire.js's own version ranges, which needs no
+  network. Offline, the libraries are listed but not looked up in OSV. A minified `.js` file that names no known
+  library and starts with no comment is flagged: its banner may have been removed when it was minified, or it
+  bundles several libraries, so a library in it is not seen. The report lists those files, and a warning suggests
+  `--deep-js`, which reads them with retire.js's patterns for minified code. Some of those patterns take time that
+  grows with the square of a line's length, so each file is read in a separate process that is stopped after
+  `--deep-js-timeout` seconds (60 by default); a file stopped there is reported as not checked. Progress is shown
+  on stderr: one line redrawn in place on a terminal, or a line every 10 seconds in a log (none with `--quiet`).
+  A library retire.js does not know, or one changed or bundled beyond its patterns, is not recognised.
 
 A `.crx` file's signature is checked as Chromium checks it before installing one, with the optional `signatures`
 extra (`pip install 'oss-intake[signatures]'`; with pipx, `pipx inject oss-intake cryptography`): every signature in
@@ -640,6 +658,8 @@ All inputs are validated before any scanner runs. The image must carry an explic
 | `--jetbrains-plugin PLUGIN_ID@VERSION` | Download one exact version of a JetBrains IDE plugin from the JetBrains Marketplace and assess it as `--path` would its file (e.g. `mobi.hsz.idea.gitignore@4.5.7`). On its own, not with `--image`, `--path`, `--package` or `--extension`; needs the network. With the `signatures` extra, the Marketplace's signature on the file is checked; a mismatch, or no Marketplace signature, stops the run (exit 2). Without it, HTTPS only. The download is removed after the run |
 | `--extension PUBLISHER.NAME@VERSION` | Download one exact version of a VS Code extension from [Open VSX](https://open-vsx.org), check it against the SHA-256 Open VSX publishes for it, and assess it as `--path` would its `.vsix` (e.g. `redhat.java@1.36.0`). On its own, not with `--image`, `--path` or `--package`; needs the network. The download is removed after the run |
 | `--compare-with` | With `--path` to one VS Code extension (a `.vsix` or its folder): an older version of the same extension, so the report shows what the update changed: new indicators, native files, web addresses and npm packages, and a publisher or repository change. Most extension compromises arrive as an update to a trusted extension |
+| `--deep-js` | With browser extensions: also read the minified `.js` files that name no known library and start with no banner comment with retire.js's patterns for minified code, to find JavaScript libraries copied into them (see [Browser extensions](#browser-extensions)). Slower; progress is shown on stderr |
+| `--deep-js-timeout SECONDS` | With `--deep-js`: stop reading a file after this many seconds (1 to 3600, default 60) and report it as not checked |
 | `--reachability`, `--govulncheck-path` | Check Go binaries with govulncheck (see Go reachability) |
 | `--govulncheck-sha256`, `--govulncheck-version` | Pin govulncheck like the scanners: hash checked before it runs, version after. The Docker or crane executable used to copy binaries out of an image is recorded with its SHA-256 in assessment.json |
 | `--repo` | The project's repository, for release cadence, Scorecard and (GitHub only) the workflow audit: GitHub `owner/name` (a full GitHub URL is accepted), `gitlab.com/group/name` (subgroups too) or `codeberg.org/owner/name`. GitLab and Codeberg are asked without a token; Scorecard covers GitHub and GitLab. Codeberg does not report a repository's licence, so it is left empty for Codeberg (`health.license_note` says why). The Scorecard service rescans projects on its own schedule (GitLab ones rarely): a result over a year older than the assessment date is shown with its age and a warning, not coloured as a current rating |
@@ -907,6 +927,7 @@ repository could add or hide exploit evidence, though never a vulnerability.
 | [VS Code Marketplace removal list](https://github.com/microsoft/vsmarketplace) * | Removed extensions | See the repository |
 | [JetBrains Marketplace](https://plugins.jetbrains.com) | JetBrains plugin metadata, `--jetbrains-plugin` downloads | The JetBrains Marketplace Agreement |
 | [Open VSX](https://open-vsx.org) | Extension metadata, `--extension` downloads | The Eclipse Foundation's Open VSX terms |
+| [retire.js](https://github.com/RetireJS/retire.js) (bundled, not fetched) | Recognising JavaScript libraries copied into extensions; version ranges for the few OSV cannot be asked about | Apache-2.0; `src/oss_intake/data/jslibs.json` records the commit, and `scripts/refresh_jslibs.py` rebuilds it |
 
 The test fixtures shipped in the source package include advisory records from the GitHub Advisory Database
 (CC-BY-4.0) and real Trivy and Grype output with advisory text from NVD, GitHub, Red Hat, Debian and Ubuntu;

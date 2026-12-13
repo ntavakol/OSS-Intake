@@ -186,6 +186,10 @@ def seeds(name: str) -> list[bytes]:
                 b"SHA1-Digest: " + base64.b64encode(b"\x00" * 20) + b"\nSHA256-Digest: "
                 + base64.b64encode(b"\x00" * 32) + b"\n\n",
                 b"Signature-Version: 1.0\nSHA1-Digest-Manifest: " + base64.b64encode(b"\x00" * 20) + b"\n\n"]
+    if name == "js_library":
+        return [b"vendor/jquery-3.4.1.min\n/*! jQuery v3.4.1 | (c) JS Foundation */\n!function(e){}",
+                b"lib\n/*!\n * Bootstrap v4.3.1 (https://getbootstrap.com/)\n */",
+                b"bundle\n!function(){" + b"var a=1;" * 700 + b"}()"]
     if name == "osquery_manifest":
         real = Path(__file__).resolve().parent.parent / "fixtures" / "osquery" / "chrome-extensions-osqueryi.json"
         rows = json.loads(real.read_text(encoding="utf-8"))

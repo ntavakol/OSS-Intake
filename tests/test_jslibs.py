@@ -1,0 +1,437 @@
+"""JavaScript libraries copied into browser extensions as plain files (jslibs.py, retire.js's patterns): recognised
+by file name, banner and SHA-1; minified files with no banner flagged; --deep-js in a worker process with a time
+limit and progress; the libraries looked up in OSV, or in retire.js's ranges. The extensions are made up; the
+libraries are real names, since the patterns are retire.js's, and the advisories are synthetic."""
+
+from __future__ import annotations
+
+import io
+import json
+import time
+from pathlib import Path
+
+import pytest
+
+from oss_intake import browserext, cli, jslibs, report
+
+from .conftest import FakeHttp
+from .test_browserext import AS_OF, ID_A, MV3, write_ext
+
+BANNER = "/*! jQuery v3.4.1 | (c) JS Foundation and other contributors | jquery.org/license */\n"
+MINIFIED = "!function(e,t){" + "var a=1;" * 1000 + "}(window);"  # one line of 8,000 characters
+
+
+def facts(folder: Path) -> dict:
+    info = browserext.assess(folder)
+    return info["extensions"][0]["code_facts"]
+
+
+def libs(f: dict) -> set[tuple[str, str, str, str]]:
+    return {(x["file"], x["library"], x["version"], x["how"]) for x in f["js_libraries"]}
+
+
+# ------------------------------------------------------------------------------------------ every run
+
+def test_a_banner_names_the_library_and_version(tmp_path):
+    ext = write_ext(tmp_path / "ext", MV3, **{"js/vendor/lib.min.js": BANNER + MINIFIED})
+    f = facts(ext)
+    assert libs(f) == {("js/vendor/lib.min.js", "jquery", "3.4.1", "banner")}
+    assert f["js_unidentified"] == []
+
+
+def test_a_banner_after_the_first_2_kb_is_not_read_in_a_normal_run(tmp_path):
+    ext = write_ext(tmp_path / "ext", MV3, **{"app.js": "// app\n" + "x();\n" * 600 + BANNER})
+    assert facts(ext)["js_libraries"] == []
+
+
+def test_the_file_name_names_the_library_and_a_following_min_is_not_part_of_the_version(tmp_path):
+    ext = write_ext(tmp_path / "ext", MV3, **{"jquery-1.8.2.min.js": "var x;"})
+    assert libs(facts(ext)) == {("jquery-1.8.2.min.js", "jquery", "1.8.2", "file name")}
+
+
+def test_a_bundler_hash_in_a_file_name_is_not_a_version():
+    assert jslibs.by_name("svelte-890f984e77ad.js") == []
+    assert jslibs.by_name("jquery-3.5.1.js") == [("jquery", "3.5.1")]
+
+
+def test_the_exact_content_names_the_library_by_its_sha1(tmp_path, monkeypatch):
+    text = "minified library\r\nwith windows line ends"
+    monkeypatch.setattr(jslibs, "_hashes", lambda: {jslibs.sha1(text.replace("\r\n", "\n")): ("jquery", "1.2.3")})
+    ext = tmp_path / "ext"
+    write_ext(ext, MV3)
+    (ext / "lib.js").write_bytes(text.encode())
+    assert libs(facts(ext)) == {("lib.js", "jquery", "1.2.3", "hash")}
+
+
+def test_banner_and_file_name_together_are_one_row(tmp_path):
+    ext = write_ext(tmp_path / "ext", MV3, **{"jquery-3.4.1.min.js": BANNER + "x"})
+    assert libs(facts(ext)) == {("jquery-3.4.1.min.js", "jquery", "3.4.1", "file name, banner")}
+
+
+def test_a_minified_file_with_no_banner_is_flagged_and_the_warning_offers_deep_js(tmp_path):
+    ext = write_ext(tmp_path / "ext", MV3, **{"bundle.js": MINIFIED, "short.js": "var a = 1;\n",
+                                              "own.js": "/* our own code */\n" + MINIFIED,
+                                              "style.css": MINIFIED})
+    f = facts(ext)
+    assert f["js_unidentified"] == ["bundle.js"] and f["js_unidentified_total"] == 1
+    info = browserext.assess(ext)
+    browserext.libraries(info)  # no --deep-js: the paths are dropped, nothing is read again
+    assert "_js_paths" not in info["extensions"][0]["code_facts"]
+    _, other = browserext.warnings(info)
+    assert any("1 minified script file(s) start with no banner comment" in w and "--deep-js" in w
+               and "bundle.js" in w for w in other)
+    _, blocks = report.browser_section({"browser_extensions": info})
+    text = json.dumps(blocks)
+    assert "not looked for: run again with --deep-js" in text
+
+
+def test_webpacks_license_pointer_is_not_a_banner(tmp_path):
+    ext = write_ext(tmp_path / "ext", MV3, **{"main.js": "/*! For license information please see main.js.LICENSE.txt"
+                                                         " */\n" + MINIFIED})
+    assert facts(ext)["js_unidentified"] == ["main.js"]
+
+
+def test_a_recognised_minified_file_is_not_flagged(tmp_path):
+    ext = write_ext(tmp_path / "ext", MV3, **{"jquery-3.4.1.min.js": MINIFIED})
+    f = facts(ext)
+    assert f["js_unidentified"] == [] and len(f["js_libraries"]) == 1
+
+
+@pytest.mark.parametrize("text", [
+    "/*! jQuery v" + "1" * 200 + " */",  # a version too long to be one
+    "/*! jQuery v\x00\x1b[2J */",
+    "﻿/*! jQuery v */",
+    "",
+])
+def test_hostile_or_empty_content_finds_nothing_and_does_not_crash(text):
+    assert jslibs.recognise("x.js", text) == []
+
+
+def test_invalid_utf8_is_read_without_a_crash(tmp_path):
+    ext = tmp_path / "ext"
+    write_ext(ext, MV3)
+    (ext / "lib.js").write_bytes(b"/*! jQuery v3.4.1 */" + b"a" * 9000 + b"\xff\xfe")  # past the 8 KB checked as text
+    assert ("lib.js", "jquery", "3.4.1", "banner") in libs(facts(ext))
+
+
+# ------------------------------------------------------------------------------------------ --deep-js
+
+DEEP = "!function(){var f=\"3.4.1\"," + "a=1," * 2000 + "jquery:f,x=2}();"  # retire.js's minified jQuery pattern
+
+
+def test_deep_js_finds_a_library_in_a_flagged_file(tmp_path):
+    ext = write_ext(tmp_path / "ext", MV3, **{"bundle.js": DEEP})
+    info = browserext.assess(ext)
+    assert info["extensions"][0]["code_facts"]["js_unidentified"] == ["bundle.js"]
+    browserext.libraries(info, deep=True, timeout=60, quiet=True)
+    f = info["extensions"][0]["code_facts"]
+    assert libs(f) == {("bundle.js", "jquery", "3.4.1", "deep")}
+    assert f["js_unidentified"] == [] and info["deep_js"]["timed_out"] == []
+
+
+def test_deep_js_says_when_it_read_a_file_and_found_nothing(tmp_path):
+    ext = write_ext(tmp_path / "ext", MV3, **{"bundle.js": MINIFIED})
+    info = browserext.assess(ext)
+    browserext.libraries(info, deep=True, timeout=60, quiet=True)
+    _, blocks = report.browser_section({"browser_extensions": info})
+    assert "read with --deep-js: no known library found" in json.dumps(blocks)
+    assert not browserext.library_warnings(info)
+
+
+def test_a_file_that_runs_past_the_limit_is_stopped_and_reported(tmp_path):
+    """retire.js's minified jQuery pattern takes time that grows with the square of a crafted line's length: a
+    6 MB line would take hours, so it is still running at the one-second limit on any machine."""
+    ext = write_ext(tmp_path / "ext", MV3)
+    (ext / "slow.js").write_text('[^a-z]f="1.0",' + 'xf="1.0",' * 650_000, encoding="utf-8")
+    (ext / "after.js").write_text(DEEP, encoding="utf-8")  # a new worker reads the next file
+    info = browserext.assess(ext)
+    assert sorted(info["extensions"][0]["code_facts"]["js_unidentified"]) == ["after.js", "slow.js"]
+    browserext.libraries(info, deep=True, timeout=1, quiet=True)
+    f = info["extensions"][0]["code_facts"]
+    assert f["js_not_checked"] == [{"file": "slow.js", "why": "timed out", "detail": "stopped after 1s"}]
+    assert ("after.js", "jquery", "3.4.1", "deep") in libs(f)
+    assert info["deep_js"]["timed_out"] == ["slow.js"]
+    assert any("--deep-js stopped 1 file(s) at the 1s time limit" in w for w in browserext.library_warnings(info))
+    _, blocks = report.browser_section({"browser_extensions": info})
+    assert "--deep-js: timed out (stopped after 1s)" in json.dumps(blocks)
+
+
+def test_a_file_that_cannot_be_read_is_an_error_not_a_crash(tmp_path):
+    results = jslibs.deep([("gone.js", str(tmp_path / "gone.js")), ("ok.js", str(tmp_path / "ok.js"))], 60)
+    assert results["gone.js"]["status"] == "error"
+    assert results["ok.js"]["status"] == "error"  # also missing; the worker was replaced and answered again
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.t = 0.0
+
+    def __call__(self) -> float:
+        return self.t
+
+
+class Tty(io.StringIO):
+    def isatty(self) -> bool:
+        return True
+
+
+def test_progress_on_a_terminal_is_one_line_redrawn_with_a_bar():
+    out, clock = Tty(), Clock()
+    p = jslibs.Progress(4, out, clock)
+    p.show(0, "ext/a.js", force=True)
+    clock.t = 75
+    p.show(2, "ext/\x1b[31mb.js")
+    p.show(4, "", force=True)
+    p.finish(1)
+    text = out.getvalue()
+    assert text.count("\n") == 2 and text.count("\r") == 3
+    assert "[##########..........] 2/4 files, 1:15 elapsed: ext/?[31mb.js" in text  # the escape is not passed on
+    assert text.endswith("--deep-js: 4 file(s) read in 1:15; 1 stopped at the time limit\n")
+
+
+def test_progress_in_a_log_is_a_line_every_ten_seconds_not_per_file():
+    out, clock = io.StringIO(), Clock()
+    p = jslibs.Progress(100, out, clock)
+    for i in range(100):
+        clock.t = i * 0.5  # 50 seconds in all
+        p.show(i, f"f{i}.js", force=i == 0)
+    p.finish(0)
+    lines = out.getvalue().splitlines()
+    assert "\r" not in out.getvalue()
+    assert lines[0].startswith("[oss-intake] --deep-js: reading 100 file(s)")
+    assert len(lines) == 1 + 1 + 4 + 1  # start, the first file, every 10 s, the end
+    assert lines[2] == "[oss-intake] --deep-js: 20 of 100 file(s) read, 0:10 elapsed; reading f20.js"
+
+
+def test_quiet_progress_writes_nothing():
+    out = io.StringIO()
+    p = jslibs.Progress(3, out, Clock(), quiet=True)
+    p.show(1, "a.js", force=True)
+    p.finish(0)
+    assert out.getvalue() == ""
+
+
+def test_deep_js_ends_its_worker(tmp_path):
+    import multiprocessing
+
+    (tmp_path / "a.js").write_text(DEEP, encoding="utf-8")
+    jslibs.deep([("a.js", str(tmp_path / "a.js"))], 60)
+    deadline = time.monotonic() + 30
+    while multiprocessing.active_children() and time.monotonic() < deadline:
+        time.sleep(0.1)
+    assert multiprocessing.active_children() == []
+
+
+# ------------------------------------------------------------------------------------------ what is vulnerable
+
+@pytest.mark.parametrize(("a", "b", "at_or_above"), [
+    ("1.12.4", "1.9.0", True), ("1.9.0", "1.12.4", False), ("3.0.0", "3.0.0", True),
+    ("3.0.0-rc1", "3.0.0", False), ("3.0.0", "3.0.0-rc1", True), ("1.0", "1.0.0", True), ("2", "10", False),
+])
+def test_versions_compare_as_retire_js_compares_them(a, b, at_or_above):
+    assert jslibs.is_at_or_above(a, b) is at_or_above
+
+
+def test_a_library_osv_is_not_asked_about_uses_retire_js_ranges():
+    lib = jslibs.data()["libraries"]["ember"]
+    assert lib["osv"] is False and lib["vulnerabilities"]
+    old = jslibs.ranges_findings("ember", "1.0.0", "ext/ember.js")
+    assert old and all(f.sources == {"retire.js"} and f.target == "ext/ember.js" and f.purl is None for f in old)
+    assert jslibs.ranges_findings("ember", "999.0.0", "x") == []
+    assert jslibs.purl("ember", "1.0.0") == ""
+    assert jslibs.purl("jquery", "3.4.1") == "pkg:npm/jquery@3.4.1"
+    assert jslibs.purl("@angular/core", "1.0.0") == "pkg:npm/%40angular/core@1.0.0"
+
+
+def test_the_bundled_data_names_its_source():
+    src = jslibs.data()["source"]
+    assert src["project"] == "retire.js" and src["license"] == "Apache-2.0" and len(src["commit"]) == 40
+    assert "retire-example" not in jslibs.data()["libraries"]
+
+
+def _osv(vid: str, purl: str) -> dict:
+    return {"id": vid, "aliases": [], "summary": f"synthetic advisory {vid}", "database_specific": {"severity": "HIGH"},
+            "affected": [{"package": {"purl": purl}, "ranges": [{"type": "SEMVER", "events": [
+                {"introduced": "0"}, {"fixed": "3.5.0"}]}]}]}
+
+
+class OsvHttp(FakeHttp):
+    def __init__(self) -> None:
+        super().__init__()
+        self.asked: list[str] = []
+
+    def post_json(self, url, body):
+        self._check(url)
+        purls = [q["package"]["purl"] for q in body["queries"]]
+        self.asked += purls
+        return 200, {"results": [{"vulns": [{"id": "GHSA-test-jq01-aaaa"}]} if p == "pkg:npm/jquery@3.4.1" else {}
+                                 for p in purls]}
+
+    def get_json(self, url, params=None):
+        if url == "https://api.osv.dev/v1/vulns/GHSA-test-jq01-aaaa":
+            self._check(url)
+            return 200, _osv("GHSA-test-jq01-aaaa", "pkg:npm/jquery")
+        return super().get_json(url, params)
+
+
+def run(tmp_path, *args, http):
+    fix = Path(__file__).parent / "fixtures"
+    return cli.main(["--out", str(tmp_path / "out"), "--from-trivy-json", str(fix / "trivy.json"),
+                     "--from-grype-json", str(fix / "grype.json"), "--as-of", AS_OF, "--formats", "json,md",
+                     "--quiet", *args], http=http)
+
+
+def test_a_copied_library_is_looked_up_in_osv_and_counted_for_its_extension(tmp_path):
+    prof = tmp_path / "Default"
+    ext = write_ext(prof / "Extensions" / ID_A / "1.0.0_0", MV3, **{"js/a.js": BANNER + "x", "js/b.js": BANNER + "y",
+                                                                     "ember-1.0.0.js": "var x;"})
+    assert ext.is_dir()
+    http = OsvHttp()
+    assert run(tmp_path, "--path", str(prof), http=http) == cli.EXIT_OK
+    assert http.asked.count("pkg:npm/jquery@3.4.1") == 1
+    a = json.loads((tmp_path / "out" / "assessment.json").read_text(encoding="utf-8"))
+    jq = [f for f in a["findings"] if f["id"] == "GHSA-test-jq01-aaaa"]
+    assert len(jq) == 1 and set(jq[0]["target"].split(";")) == {f"Extensions/{ID_A}/1.0.0_0/js/a.js",
+                                                                 f"Extensions/{ID_A}/1.0.0_0/js/b.js"}
+    assert any("retire.js" in f["sources"] and f["package"] == "ember" for f in a["findings"])
+    e = a["browser_extensions"]["extensions"][0]
+    assert e["findings"]["total"] >= 2
+    assert "_js_paths" not in e["code_facts"]
+    md = (tmp_path / "out" / "summary.md").read_text(encoding="utf-8")
+    assert "jquery 3.4.1" in md and "Recognised by" in md
+
+
+def test_offline_the_libraries_are_named_but_not_looked_up(tmp_path):
+    ext = write_ext(tmp_path / "ext", MV3, **{"lib.js": BANNER + "x", "ember-1.0.0.js": "var x;"})
+    fix = Path(__file__).parent / "fixtures"
+    http = FakeHttp()
+    assert cli.main(["--path", str(ext), "--out", str(tmp_path / "out"), "--offline", "--scanners", "trivy",
+                     "--from-trivy-json", str(fix / "trivy.json"), "--as-of", AS_OF, "--formats", "json",
+                     "--quiet"], http=http) == cli.EXIT_OK
+    a = json.loads((tmp_path / "out" / "assessment.json").read_text(encoding="utf-8"))
+    assert any("not looked up, as OSV was not queried (--offline): jquery@3.4.1" in w for w in a["warnings"])
+    assert any(f["package"] == "ember" for f in a["findings"])  # retire.js's ranges need no network
+
+
+@pytest.mark.parametrize(("args", "message"), [
+    (["--deep-js-timeout", "30"], "--deep-js-timeout needs --deep-js"),
+    (["--deep-js", "--deep-js-timeout", "0"], "--deep-js-timeout must be 1 to 3600 seconds"),
+    (["--deep-js", "--deep-js-timeout", "3601"], "--deep-js-timeout must be 1 to 3600 seconds"),
+])
+def test_deep_js_options_are_checked_before_any_work(tmp_path, capsys, args, message):
+    ext = write_ext(tmp_path / "ext", MV3)
+    assert cli.main(["--path", str(ext), "--out", str(tmp_path / "out"), *args], http=FakeHttp()) == cli.EXIT_USAGE
+    assert message in capsys.readouterr().err
+    assert not (tmp_path / "out").exists()
+
+
+def test_deep_js_needs_browser_extensions(tmp_path, capsys):
+    lock = tmp_path / "package-lock.json"
+    lock.write_text('{"lockfileVersion": 3, "packages": {}}', encoding="utf-8")
+    assert cli.main(["--path", str(lock), "--out", str(tmp_path / "out"), "--deep-js"],
+                    http=FakeHttp()) == cli.EXIT_USAGE
+    assert "--deep-js reads browser extensions' files" in capsys.readouterr().err
+
+
+def test_deep_js_end_to_end_shows_progress_in_a_log(tmp_path, capsys):
+    ext = write_ext(tmp_path / "ext", MV3, **{"bundle.js": DEEP})
+    fix = Path(__file__).parent / "fixtures"
+    assert cli.main(["--path", str(ext), "--out", str(tmp_path / "out"), "--deep-js", "--deep-js-timeout", "30",
+                     "--from-trivy-json", str(fix / "trivy.json"), "--from-grype-json", str(fix / "grype.json"),
+                     "--as-of", AS_OF, "--formats", "json"], http=OsvHttp()) == cli.EXIT_OK
+    err = capsys.readouterr().err
+    assert "--deep-js: reading 1 file(s)" in err and "--deep-js: 1 file(s) read in" in err
+    a = json.loads((tmp_path / "out" / "assessment.json").read_text(encoding="utf-8"))
+    assert any(f["id"] == "GHSA-test-jq01-aaaa" and f["target"] == "bundle.js" for f in a["findings"])
+    assert a["browser_extensions"]["deep_js"]["files"] == 1
+
+
+# ------------------------------------------------------------------------------------------ the refresh script
+
+def test_the_refresh_script_sorts_patterns_and_decides_what_osv_is_asked_about():
+    import importlib.util
+
+    path = Path(__file__).resolve().parent.parent / "scripts" / "refresh_jslibs.py"
+    spec = importlib.util.spec_from_file_location("refresh_jslibs", path)
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    repo = {
+        "example-lib": {"vulnerabilities": [{"below": "2.0.0", "severity": "high",
+                                             "identifiers": {"githubID": "GHSA-test-aaaa-bbbb"}}],
+                        "extractors": {"filecontent": ["/\\*! example-lib v(§§version§§)", "e=\"(§§version§§)\",ex:e",
+                                                       "(?<=x)y(§§version§§)", "no group"],
+                                       "filecontentreplace": ["/v=\"(§§version§§)\";(x)/$1/"],
+                                       "filename": ["example-lib-(§§version§§)\\.js"], "hashes": {"ab": "1.0.0"}}},
+        "Odd Name": {"vulnerabilities": [{"below": "1.0", "identifiers": {"CVE": ["CVE-2099-0001"]}}],
+                     "extractors": {"filename": ["odd-(§§version§§)\\.js"]}},
+        "no-ghsa": {"vulnerabilities": [{"below": "1.0", "identifiers": {"bug": "1"}}],
+                    "extractors": {"filename": ["no-ghsa-(§§version§§)\\.js"]}},
+        "retire-example": {"vulnerabilities": [], "extractors": {"filename": ["r-(§§version§§)\\.js"]}},
+        "pages-only": {"vulnerabilities": [], "extractors": {"uri": ["x"]}},
+    }
+    out = mod.build(repo, "a" * 40, "2026-12-11")
+    lib = out["libraries"]["example-lib"]
+    assert lib["banner"] == ["/\\*! example-lib v([0-9][0-9.a-z_\\-]+)"]
+    assert lib["deep"] == ["e=\"([0-9][0-9.a-z_\\-]+)\",ex:e", "(?<=x)y([0-9][0-9.a-z_\\-]+)"]
+    assert lib["replace"] == [["v=\"([0-9][0-9.a-z_\\-]+)\";(x)", "\\1"]]
+    assert lib["osv"] is True and lib["npm"] == "example-lib" and "vulnerabilities" not in lib
+    assert out["libraries"]["Odd Name"]["osv"] is False and out["libraries"]["Odd Name"]["vulnerabilities"]
+    assert out["libraries"]["no-ghsa"]["osv"] is False and out["libraries"]["no-ghsa"]["npm"] == "no-ghsa"
+    assert "retire-example" not in out["libraries"] and "pages-only" not in out["libraries"]
+    assert out["skipped"] == ["example-lib filecontent 3: no group for the version"]
+
+
+# ------------------------------------------------------------------------------------------ VS Code extensions
+
+def test_a_library_copied_into_a_vs_code_extension_is_looked_up_and_counted(tmp_path):
+    from .test_vscode import make_folder, manifest
+
+    root = tmp_path / "extensions"
+    make_folder(root, files={"out/extension.js": "exports.activate = () => {};",
+                             "media/lib.js": BANNER + "x", "node_modules/dep/jquery-3.4.1.js": "var x;"})
+    make_folder(root, folder="example.other-1.0.0", pkg=manifest(name="other", version="1.0.0"))
+    fix = Path(__file__).parent / "fixtures"
+    http = OsvHttp()
+    out = tmp_path / "out"
+    assert cli.main(["--path", str(root), "--out", str(out), "--from-trivy-json", str(fix / "trivy.json"),
+                     "--from-grype-json", str(fix / "grype.json"), "--as-of", AS_OF, "--formats", "json,md",
+                     "--quiet"], http=http) == cli.EXIT_OK
+    a = json.loads((out / "assessment.json").read_text(encoding="utf-8"))
+    exts = {e["id"]: e for e in a["extensions"]["extensions"]}
+    # The dependencies in node_modules are the scanners' to see: only the extension's own files are read for these.
+    assert exts["example.ext"]["js_libraries"] == [{"file": "media/lib.js", "library": "jquery", "version": "3.4.1",
+                                                    "how": "banner"}]
+    assert exts["example.ext"]["findings"]["total"] >= 1 and exts["example.other"]["js_libraries"] == []
+    assert any(f["id"] == "GHSA-test-jq01-aaaa" and f["target"] == "example.ext-1.2.3/media/lib.js"
+               for f in a["findings"])
+    assert "Recognised by" in (out / "summary.md").read_text(encoding="utf-8")
+
+
+def test_replacement_patterns_run_when_no_content_pattern_matches(monkeypatch):
+    import re
+
+    lib = {"banner": [], "deep": [re.compile(r"never(1)")], "filename": [], "hashes": {},
+           "replace": [(re.compile(r"v=\"([0-9][0-9.a-z_\-]+)\";(x)"), r"\1")]}
+    monkeypatch.setattr(jslibs, "_compiled", lambda: {"example": lib})
+    assert jslibs.deep_scan('a;v="2.1.0.min";x;') == [("example", "2.1.0")]
+    lib["deep"] = [re.compile(r"v=\"([0-9.]+)\"")]
+    assert jslibs.deep_scan('a;v="2.1.0";x;') == [("example", "2.1.0")]  # a content pattern found it first
+
+
+def test_deep_js_works_under_python_dash_m(tmp_path):
+    """The worker process is started with spawn, which prepares the child from the parent's __main__ module: the
+    command must run once, and the worker must still find its code, when oss-intake runs as python -m."""
+    import subprocess
+    import sys
+
+    ext = write_ext(tmp_path / "ext", MV3, **{"bundle.js": DEEP})
+    fix = Path(__file__).parent / "fixtures"
+    done = subprocess.run([sys.executable, "-m", "oss_intake", "--path", str(ext), "--out", str(tmp_path / "out"),
+                           "--deep-js", "--offline", "--scanners", "trivy", "--from-trivy-json",
+                           str(fix / "trivy.json"), "--as-of", AS_OF, "--formats", "json"],
+                          capture_output=True, text=True, timeout=300, check=False)
+    assert done.returncode == 0, done.stderr
+    assert done.stderr.count("--deep-js: reading 1 file(s)") == 1
+    a = json.loads((tmp_path / "out" / "assessment.json").read_text(encoding="utf-8"))
+    assert a["browser_extensions"]["extensions"][0]["code_facts"]["js_libraries"][0]["how"] == "deep"

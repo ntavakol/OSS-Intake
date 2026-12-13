@@ -7,6 +7,7 @@ source for an inventory, SBOM, package list or renv.lock, so a failed lookup sto
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import tempfile
 from pathlib import Path
@@ -281,7 +282,44 @@ def run(args, chosen, out, net, scanners_meta, warnings):
             else:
                 warnings.append(f"No language packages found in {Path(args.path).name or args.path}, so OSV was "
                                 "not queried")
+    if getattr(args, "js_lookups", None):
+        groups += library_findings(args, chosen, net, scanners_meta, warnings, *args.js_lookups)
     return trivy_report, groups, scan_info
+
+
+def library_findings(args, chosen, net, scanners_meta: dict, warnings: list[str], purls: dict[str, list[str]],
+                     ranged: list) -> list[list]:
+    """The JavaScript libraries recognised in browser extensions (browserext.library_lookups): those with an npm
+    name asked of OSV, one finding per file the library is in (merge joins them), and the others' findings from
+    retire.js's ranges, which need no network."""
+    out = [ranged] if ranged else []
+    if not purls:
+        return out
+    names = ", ".join(p[len("pkg:npm/"):].replace("%40", "@") for p in list(purls)[:8]) + (
+        " ..." if len(purls) > 8 else "")
+    if "osv" not in chosen or not net:
+        why = "--offline" if args.offline else "OSV is not in --scanners"
+        warnings.append(f"{len(purls)} JavaScript library version(s) copied into the extensions were recognised but "
+                        f"not looked up, as OSV was not queried ({why}): {names}")
+        return out
+    try:
+        found = osv_mod.scan(net, list(purls))
+    except HttpError as exc:
+        warnings.append(f"OSV lookup failed for the JavaScript libraries copied into the extensions, so they were not "
+                        f"checked: {exc}")
+        return out
+    expanded = []
+    for f in found:
+        for target in purls.get(f.purl or "", []):
+            g = copy.deepcopy(f)
+            g.target = target
+            expanded.append(g)
+    meta = scanners_meta["osv"]
+    detail = f"{len(purls)} copied JavaScript librar{'y' if len(purls) == 1 else 'ies'}"
+    meta["detail"] = f"{meta['detail']}; {detail}" if meta.get("enabled") and meta.get("detail") else detail
+    meta["enabled"] = True
+    out.append(expanded)
+    return out
 
 
 def run_govulncheck(args, trivy_report: dict, scanners_meta: dict, warnings: list[str]) -> dict:

@@ -28,6 +28,7 @@ from oss_intake import (
     firefox,
     inputs,
     integrity,
+    jslibs,
     likelihood,
     merge,
     pgpsig,
@@ -284,6 +285,19 @@ def osquery_manifest(data: bytes) -> None:
                                "not_from_store": []}])
 
 
+def js_library(data: bytes) -> None:
+    """A file in an extension, read for a copied JavaScript library (jslibs.recognise: file name, the banner in its
+    first 2 KB, SHA-1) and checked for a removed banner. The first line is used as the file's name. The patterns
+    for minified code (--deep-js) are not run here: they are slow by nature, which is why they run in a worker
+    process with a time limit."""
+    text = data.decode("utf-8", errors="replace")
+    name, _, body = text.partition("\n")
+    for found in (jslibs.recognise(name[:200] + ".js", body), jslibs.recognise(name[:200], None)):
+        for x in found:
+            assert 0 < len(x["version"]) <= jslibs.MAX_VERSION  # noqa: S101
+    jslibs.unidentified(name[:200] + ".js", body, True, [])
+
+
 def safari_plist(data: bytes) -> None:
     """A Safari extension's Info.plist (safari.parse_plist, XML or binary), then what analyse reads from it: the
     site access an app extension declares and the scripts it injects."""
@@ -385,7 +399,7 @@ TARGETS = {f.__name__: f for f in (sbom_file, inventory_csv, decisions_file, ren
                                    scanner_report_run, osv_advisory, vsix_archive, vsix_files, checksums,
                                    likelihood_config, govulncheck_output, service_data, plugin_signature,
                                    crx_archive, ext_manifest, crx_signature, repo_signature, safari_plist,
-                                   firefox_profile, xpi_signature, osquery_manifest)}
+                                   firefox_profile, xpi_signature, osquery_manifest, js_library)}
 
 
 def run(name: str):

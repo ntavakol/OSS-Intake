@@ -1227,6 +1227,130 @@
    ]
   },
   {
+   "id": "deep-js-timeout-needs-deep-js",
+   "command": "scan",
+   "when": {
+    "all": [
+     {
+      "set": "deep_js_timeout"
+     },
+     {
+      "not": {
+       "set": "deep_js"
+      }
+     }
+    ]
+   },
+   "message": "--deep-js-timeout needs --deep-js",
+   "args": [
+    "--path",
+    "{file}",
+    "--deep-js-timeout",
+    "30",
+    "--out",
+    "{out}"
+   ],
+   "ok_args": [
+    "--path",
+    "{file}",
+    "--deep-js",
+    "--deep-js-timeout",
+    "30",
+    "--out",
+    "{out}"
+   ]
+  },
+  {
+   "id": "deep-js-timeout",
+   "command": "scan",
+   "when": {
+    "all": [
+     {
+      "set": "deep_js_timeout"
+     },
+     {
+      "any": [
+       {
+        "lt": [
+         "deep_js_timeout",
+         1
+        ]
+       },
+       {
+        "not": {
+         "lt": [
+          "deep_js_timeout",
+          3601
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "message": "--deep-js-timeout must be 1 to 3600 seconds",
+   "args": [
+    "--path",
+    "{file}",
+    "--deep-js",
+    "--deep-js-timeout",
+    "0",
+    "--out",
+    "{out}"
+   ],
+   "ok_args": [
+    "--path",
+    "{file}",
+    "--deep-js",
+    "--deep-js-timeout",
+    "3600",
+    "--out",
+    "{out}"
+   ]
+  },
+  {
+   "id": "deep-js-needs-browser",
+   "command": "scan",
+   "when": {
+    "all": [
+     {
+      "set": "deep_js"
+     },
+     {
+      "any": [
+       {
+        "set": "image"
+       },
+       {
+        "set": "package"
+       },
+       {
+        "set": "extension"
+       },
+       {
+        "set": "jetbrains_plugin"
+       }
+      ]
+     }
+    ]
+   },
+   "message": "--deep-js reads browser extensions' files",
+   "args": [
+    "--image",
+    "owner/app:1.0",
+    "--deep-js",
+    "--out",
+    "{out}"
+   ],
+   "ok_args": [
+    "--browser",
+    "chrome",
+    "--deep-js",
+    "--out",
+    "{out}"
+   ]
+  },
+  {
    "id": "max-db-age-days",
    "command": "scan",
    "when": {

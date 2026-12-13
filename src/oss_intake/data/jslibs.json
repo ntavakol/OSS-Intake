@@ -1,0 +1,1825 @@
+{
+ "source": {
+  "project": "retire.js",
+  "url": "https://github.com/RetireJS/retire.js",
+  "commit": "432538543ac16b1ab3c1d22f89a103d50624a130",
+  "date": "2026-12-11",
+  "file": "repository/jsrepository-v4.json",
+  "license": "Apache-2.0",
+  "copyright": "Copyright 2018 Erlend Oftedal"
+ },
+ "version_pattern": "[0-9][0-9.a-z_\\-]+",
+ "skipped": [
+  "lodash filecontent 3: look-behind requires fixed-width pattern"
+ ],
+ "libraries": {
+  "@angular/core": {
+   "banner": [
+    "/\\*\\*[\\s*]+@license Angular v([0-9][0-9.a-z_\\-]+)"
+   ],
+   "deep": [
+    "\\[['\"]ng-version['\"],['\"]([0-9][0-9.a-z_\\-]+)['\"]\\]"
+   ],
+   "replace": [],
+   "filename": [],
+   "hashes": {},
+   "npm": "@angular/core",
+   "osv": true
+  },
+  "AlaSQL": {
+   "banner": [
+    "/\\*!?[ \n]*AlaSQL v([0-9][0-9.a-z_\\-]+)"
+   ],
+   "deep": [],
+   "replace": [],
+   "filename": [
+    "alasql-([0-9][0-9.a-z_\\-]+)(\\.min)?\\.js"
+   ],
+   "hashes": {},
+   "npm": "alasql",
+   "osv": false,
+   "vulnerabilities": [
+    {
+     "below": "0.7.0",
+     "severity": "high",
+     "identifiers": {
+      "summary": "An arbitrary code execution exists as AlaSQL doesn't sanitize input when characters are placed between square brackets [] or preceded with a backtik (accent grave) ` character. Versions older that 0.7.0 were deprecated in March of 2021 and should no longer be used.",
+      "bug": "SNYK-JS-ALASQL-1082932"
+     },
+     "info": [
+      "https://security.snyk.io/vuln/SNYK-JS-ALASQL-1082932"
+     ]
+    }
+   ]
+  },
+  "DOMPurify": {
+   "banner": [
+    "/\\*! @license DOMPurify ([0-9][0-9.a-z_\\-]+)"
+   ],
+   "deep": [
+    "DOMPurify.version = '([0-9][0-9.a-z_\\-]+)';",
+    "DOMPurify.version=\"([0-9][0-9.a-z_\\-]+)\"",
+    "DOMPurify=.[^\\r\\n]{10,850}?\\.version=\"([0-9][0-9.a-z_\\-]+)\"",
+    "var .=\"dompurify\"+.{10,550}?\\.version=\"([0-9][0-9.a-z_\\-]+)\""
+   ],
+   "replace": [],
+   "filename": [],
+   "hashes": {},
+   "npm": "dompurify",
+   "osv": true
+  },
+  "DWR": {
+   "banner": [],
+   "deep": [
+    " dwr-([0-9][0-9.a-z_\\-]+).jar"
+   ],
+   "replace": [],
+   "filename": [],
+   "hashes": {},
+   "npm": "dwr",
+   "osv": false,
+   "vulnerabilities": [
+    {
+     "below": "1.1.4",
+     "severity": "high",
+     "identifiers": {
+      "CVE": [
+       "CVE-2007-01-09"
+      ]
+     },
+     "info": [
+      "http://www.cvedetails.com/cve/CVE-2014-5326/",
+      "http://www.cvedetails.com/cve/CVE-2014-5326/"
+     ]
+    },
+    {
+     "below": "2.0.11",
+     "severity": "medium",
+     "identifiers": {
+      "CVE": [
+       "CVE-2014-5326",
+       "CVE-2014-5325"
+      ]
+     },
+     "info": [
+      "http://www.cvedetails.com/cve/CVE-2014-5326/"
+     ]
+    },
+    {
+     "atOrAbove": "3",
+     "below": "3.0.RC3",
+     "severity": "medium",
+     "identifiers": {
+      "CVE": [
+       "CVE-2014-5326",
+       "CVE-2014-5325"
+      ]
+     },
+     "info": [
+      "http://www.cvedetails.com/cve/CVE-2014-5326/"
+     ]
+    }
+   ]
+  },
+  "ExtJS": {
+   "banner": [
+    "/*!\n * Ext JS Library ([0-9][0-9.a-z_\\-]+)"
+   ],
+   "deep": [
+    "Ext = \\{[\\s]*/\\*[^/]+/[\\s]*version *: *['\"]([0-9][0-9.a-z_\\-]+)['\"]",
+    "var version *= *['\"]([0-9][0-9.a-z_\\-]+)['\"], *Version;[\\s]*Ext.Version *= *Version *= *Ext.extend"
+   ],
+   "replace": [],
+   "filename": [
+    "/ext-all-([0-9][0-9.a-z_\\-]+)(\\.min)?\\.js",
+    "/ext-all-debug-([0-9][0-9.a-z_\\-]+)(\\.min)?\\.js",
+    "/ext-base-([0-9][0-9.a-z_\\-]+)(\\.min)?\\.js"
+   ],
+   "hashes": {},
+   "npm": "",
+   "osv": false,
+   "vulnerabilities": [
+    {
+     "atOrAbove": "3.0.0",
+     "below": "4.0.0",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "XSS vulnerability in ExtJS charts.swf",
+      "CVE": [
+       "CVE-2010-4207",
+       "CVE-2012-5881"
+      ]
+     },
+     "info": [
+      "https://typo3.org/security/advisory/typo3-core-sa-2014-001/",
+      "https://www.acunetix.com/vulnerabilities/web/extjs-charts-swf-cross-site-scripting",
+      "https://www.akawebdesign.com/2018/08/14/should-js-frameworks-prevent-xss/"
+     ]
+    },
+    {
+     "below": "6.0.0",
+     "severity": "high",
+     "identifiers": {
+      "summary": "Directory traversal and arbitrary file read",
+      "CVE": [
+       "CVE-2007-2285"
+      ]
+     },
+     "info": [
+      "https://packetstormsecurity.com/files/132052/extjs-Arbitrary-File-Read.html",
+      "https://www.akawebdesign.com/2018/08/14/should-js-frameworks-prevent-xss/",
+      "https://www.cvedetails.com/cve/CVE-2007-2285/"
+     ]
+    },
+    {
+     "atOrAbove": "4.0.0",
+     "below": "6.6.0",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "XSS in Sencha Ext JS 4 to 6 via getTip() method of Action Columns",
+      "CVE": [
+       "CVE-2018-8046"
+      ]
+     },
+     "info": [
+      "http://seclists.org/fulldisclosure/2018/Jul/8",
+      "https://nvd.nist.gov/vuln/detail/CVE-2018-8046"
+     ]
+    }
+   ]
+  },
+  "YUI": {
+   "banner": [
+    "/*\nYUI ([0-9][0-9.a-z_\\-]+)"
+   ],
+   "deep": [
+    "/yui/license.(?:html|txt)\nversion: ([0-9][0-9.a-z_\\-]+)"
+   ],
+   "replace": [],
+   "filename": [
+    "yui-([0-9][0-9.a-z_\\-]+)(.min)?\\.js"
+   ],
+   "hashes": {},
+   "npm": "yui",
+   "osv": true
+  },
+  "alpinejs": {
+   "banner": [],
+   "deep": [
+    "version:['\"]([0-9][0-9.a-z_\\-]+)['\"],flushAndStopDeferringMutations"
+   ],
+   "replace": [],
+   "filename": [
+    "alpine(?:js)?[-.]([0-9][0-9.a-z_\\-]+)(.min)?.js"
+   ],
+   "hashes": {},
+   "npm": "alpinejs",
+   "osv": true
+  },
+  "angularjs": {
+   "banner": [
+    "/\\*[\\*\\s]+(?:@license )?AngularJS(?: NES)? v([0-9][0-9.a-z_\\-]+)"
+   ],
+   "deep": [
+    "http://errors\\.angularjs\\.org/([0-9][0-9.a-z_\\-]+)/"
+   ],
+   "replace": [],
+   "filename": [
+    "angular(?:js)?-([0-9][0-9.a-z_\\-]+)(.min)?\\.js"
+   ],
+   "hashes": {},
+   "npm": "angular",
+   "osv": true
+  },
+  "axios": {
+   "banner": [
+    "/\\*!? *[Aa]xios v([0-9][0-9.a-z_\\-]+) ",
+    "// Axios v([0-9][0-9.a-z_\\-]+) C"
+   ],
+   "deep": [
+    "return\"\\[Axios v([0-9][0-9.a-z_\\-]+)\\] Transitional",
+    "\\\"axios\\\",\\\"version\\\":\\\"([0-9][0-9.a-z_\\-]+)\\\""
+   ],
+   "replace": [],
+   "filename": [
+    "axios-([0-9][0-9.a-z_\\-]+)(\\.min)?\\.js"
+   ],
+   "hashes": {},
+   "npm": "axios",
+   "osv": true
+  },
+  "backbone.js": {
+   "banner": [
+    "//[ ]+Backbone.js ([0-9][0-9.a-z_\\-]+)"
+   ],
+   "deep": [
+    "a=t.Backbone=\\{\\}\\}a.VERSION=\"([0-9][0-9.a-z_\\-]+)\"",
+    "Backbone\\.VERSION *= *[\"']([0-9][0-9.a-z_\\-]+)[\"']"
+   ],
+   "replace": [],
+   "filename": [
+    "backbone(?:js)?-([0-9][0-9.a-z_\\-]+)(.min)?\\.js"
+   ],
+   "hashes": {},
+   "npm": "backbone",
+   "osv": true
+  },
+  "blueimp-file-upload": {
+   "banner": [
+    "/\\*[\\s*]+jQuery File Upload User Interface Plugin ([0-9][0-9.a-z_\\-]+)[\\s*]+https://github.com/blueimp"
+   ],
+   "deep": [],
+   "replace": [],
+   "filename": [],
+   "hashes": {},
+   "npm": "blueimp-file-upload",
+   "osv": true
+  },
+  "bootstrap": {
+   "banner": [
+    "/\\*!? Bootstrap v([0-9][0-9.a-z_\\-]+)",
+    "\\* Bootstrap v([0-9][0-9.a-z_\\-]+)",
+    "/\\*! Bootstrap v([0-9][0-9.a-z_\\-]+)"
+   ],
+   "deep": [
+    "this\\.close\\)\\};.\\.VERSION=\"([0-9][0-9.a-z_\\-]+)\"(?:,.\\.TRANSITION_DURATION=150)?,.\\.prototype\\.close"
+   ],
+   "replace": [],
+   "filename": [
+    "bootstrap-([0-9][0-9.a-z_\\-]+)(\\.min)?\\.js"
+   ],
+   "hashes": {},
+   "npm": "bootstrap",
+   "osv": true
+  },
+  "bootstrap-select": {
+   "banner": [
+    "/\\*![\\s]+\\*[\\s]+Bootstrap-select[\\s]+v([0-9][0-9.a-z_\\-]+)"
+   ],
+   "deep": [
+    ".\\.data\\(\"selectpicker\",.=new .\\(this,.\\)\\)\\}\"string\"==typeof .&&\\(.=.\\[.\\]instanceof Function\\?.\\[.\\]\\.apply\\(.,.\\):.\\.options\\[.\\]\\)\\}\\}\\);return void 0!==.\\?.:.\\}.\\.VERSION=\"([0-9][0-9.a-z_\\-]+)\","
+   ],
+   "replace": [],
+   "filename": [],
+   "hashes": {},
+   "npm": "bootstrap-select",
+   "osv": true
+  },
+  "c3": {
+   "banner": [],
+   "deep": [
+    "[\\s]+var c3 ?= ?\\{ ?version: ?['\"]([0-9][0-9.a-z_\\-]+)['\"] ?\\};[\\s]+var c3_chart_fn,"
+   ],
+   "replace": [],
+   "filename": [],
+   "hashes": {},
+   "npm": "c3",
+   "osv": true
+  },
+  "chart.js": {
+   "banner": [
+    "/\\*![\\s]+\\* Chart.js v([0-9][0-9.a-z_\\-]+)",
+    "/\\*![\\s]+\\* Chart.js[\\s]+\\* http://chartjs.org/[\\s]+\\* Version: ([0-9][0-9.a-z_\\-]+)"
+   ],
+   "deep": [
+    "var version=\"([0-9][0-9.a-z_\\-]+)\";const KNOWN_POSITIONS=\\[\"top\",\"bottom\",\"left\",\"right\",\"chartArea\"\\]"
+   ],
+   "replace": [],
+   "filename": [],
+   "hashes": {},
+   "npm": "chart.js",
+   "osv": true
+  },
+  "ckeditor": {
+   "banner": [],
+   "deep": [
+    "ckeditor..js.{4,30}=\\{timestamp:\"[^\"]+\",version:\"([0-9][0-9.a-z_\\-]+)",
+    "window\\.CKEDITOR=function\\(\\)\\{var [a-z]=\\{timestamp:\"[^\"]+\",version:\"([0-9][0-9.a-z_\\-]+)"
+   ],
+   "replace": [],
+   "filename": [
+    "ckeditor-([0-9][0-9.a-z_\\-]+)(\\.min)?\\.js"
+   ],
+   "hashes": {},
+   "npm": "ckeditor",
+   "osv": true
+  },
+  "ckeditor5": {
+   "banner": [],
+   "deep": [
+    "const .=\"([0-9][0-9.a-z_\\-]+)\"[,;].{0,140}?\\.CKEDITOR_VERSION=.;",
+    "CKEDITOR_VERSION=\"([0-9][0-9.a-z_\\-]+)\""
+   ],
+   "replace": [],
+   "filename": [
+    "ckeditor5-([0-9][0-9.a-z_\\-]+)(\\.min)?\\.js"
+   ],
+   "hashes": {},
+   "npm": "ckeditor5",
+   "osv": true
+  },
+  "d3": {
+   "banner": [
+    "\\/\\/ https:\\/\\/d3js\\.org (?:v|Version )([0-9][0-9.a-z_\\-]+) "
+   ],
+   "deep": [],
+   "replace": [],
+   "filename": [
+    "d3[-.]([0-9][0-9.a-z_\\-]+)(.min)?.js"
+   ],
+   "hashes": {},
+   "npm": "d3",
+   "osv": true
+  },
+  "dojo": {
+   "banner": [],
+   "deep": [],
+   "replace": [
+    [
+     "dojo.version=\\{major:([0-9]+),minor:([0-9]+),patch:([0-9]+)",
+     "\\1.\\2.\\3"
+    ],
+    [
+     "\"dojox\"[\\s\\S]{1,350}\\.version=\\{major:([0-9]+),minor:([0-9]+),patch:([0-9]+)",
+     "\\1.\\2.\\3"
+    ]
+   ],
+   "filename": [
+    "dojo-([0-9][0-9.a-z_\\-]+)(\\.min)?\\.js"
+   ],
+   "hashes": {
+    "12208a1e649402e362f528f6aae2c614fc697f8f": "1.2.0",
+    "2ab48d45abe2f54cdda6ca32193b5ceb2b1bc25d": "1.2.3",
+    "72a6a9fbef9fa5a73cd47e49942199147f905206": "1.1.1",
+    "73cdd262799aab850abbe694cd3bfb709ea23627": "1.4.1",
+    "8fc10142a06966a8709cd9b8732f7b6db88d0c34": "1.3.1",
+    "a09b5851a0a3e9d81353745a4663741238ee1b84": "1.3.0",
+    "ad44e1770895b7fa84aff5a56a0f99b855a83769": "1.3.2",
+    "c8c84eddc732c3cbf370764836a7712f3f873326": "1.4.0",
+    "d569ce9efb7edaedaec8ca9491aab0c656f7c8f0": "1.0.0"
+   },
+   "npm": "dojo",
+   "osv": true
+  },
+  "easyXDM": {
+   "banner": [
+    " \\* easyXDM\n \\* http://easyxdm.net/(?:\r|\n|.)+version:\"([0-9][0-9.a-z_\\-]+)\""
+   ],
+   "deep": [
+    "@class easyXDM(?:.|\r|\n)+@version ([0-9][0-9.a-z_\\-]+)(\r|\n)"
+   ],
+   "replace": [],
+   "filename": [
+    "easyXDM-([0-9][0-9.a-z_\\-]+)(.min)?\\.js"
+   ],
+   "hashes": {
+    "cf266e3bc2da372c4f0d6b2bd87bcbaa24d5a643": "2.4.6"
+   },
+   "npm": "easyxdm",
+   "osv": false,
+   "vulnerabilities": [
+    {
+     "below": "2.4.18",
+     "severity": "medium",
+     "identifiers": {
+      "CVE": [
+       "CVE-2013-5212"
+      ]
+     },
+     "info": [
+      "http://blog.kotowicz.net/2013/09/exploiting-easyxdm-part-1-not-usual.html",
+      "http://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2013-5212"
+     ]
+    },
+    {
+     "below": "2.4.19",
+     "severity": "medium",
+     "identifiers": {
+      "CVE": [
+       "CVE-2014-1403"
+      ]
+     },
+     "info": [
+      "http://blog.kotowicz.net/2014/01/xssing-with-shakespeare-name-calling.html",
+      "http://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2014-1403"
+     ]
+    },
+    {
+     "below": "2.4.20",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "This release fixes a potential XSS for IE running in compatibility mode.",
+      "retid": "39"
+     },
+     "info": [
+      "https://github.com/oyvindkinsey/easyXDM/releases/tag/2.4.20"
+     ]
+    },
+    {
+     "below": "2.5.0",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "This tightens down the default origin whitelist in the CORS example.",
+      "retid": "40"
+     },
+     "info": [
+      "https://github.com/oyvindkinsey/easyXDM/releases/tag/2.5.0"
+     ]
+    }
+   ]
+  },
+  "echarts": {
+   "banner": [],
+   "deep": [
+    "'([0-9][0-9.a-z_\\-]+)';[\\s]+var dependencies = \\{[\\s]+zrender: '[0-9.]+'[\\s]+\\};[\\s]+var TEST_FRAME_REMAIN_TIME = 1;",
+    "setPlatformAPI=[a-zA-Z_]+,.\\.throttle=[a-zA-Z_]+,.\\.time=[a-zA-Z_]+,.\\.use=[a-zA-Z_]+,.\\.util=[a-zA-Z_]+,.\\.vector=[a-zA-Z_]+,.\\.version=['\"]([0-9][0-9.a-z_\\-]+)['\"],.\\.zrUtil",
+    ".\\.throttle=[a-zA-Z_]+,.\\.time=[a-zA-Z_]+,.\\.util=[a-zA-Z_]+,.\\.vector=[a-zA-Z_]+,.\\.version=['\"]([0-9][0-9.a-z_\\-]+)['\"],.\\.zrender"
+   ],
+   "replace": [],
+   "filename": [
+    "echarts[-.]([0-9][0-9.a-z_\\-]+)(.min)?.js"
+   ],
+   "hashes": {},
+   "npm": "echarts",
+   "osv": true
+  },
+  "ember": {
+   "banner": [
+    "// Version: v([0-9][0-9.a-z_\\-]+)(.*\n){10,15}(Ember Debug|@module ember|@class ember)",
+    "/\\*![\\s]+\\* @overview  Ember - JavaScript Application Framework[\\s\\S]{0,400}\\* @version   ([0-9][0-9.a-z_\\-]+)",
+    "// Version: ([0-9][0-9.a-z_\\-]+)[\\s]+\\(function\\(\\) *\\{[\\s]*/\\*\\*[\\s]+@module ember[\\s]"
+   ],
+   "deep": [
+    "Project:   Ember -(?:.*\n){9,11}// Version: v([0-9][0-9.a-z_\\-]+)",
+    "Ember.VERSION[ ]?=[ ]?(?:'|\")([0-9][0-9.a-z_\\-]+)(?:'|\")",
+    "meta\\.revision=\"Ember@([0-9][0-9.a-z_\\-]+)\"",
+    "e\\(\"ember/version\",\\[\"exports\"\\],function\\(e\\)\\{\"use strict\";?[\\s]*e(?:\\.|\\[\")default(?:\"\\])?=\"([0-9][0-9.a-z_\\-]+)\"",
+    "\\(\"ember/version\",\\[\"exports\"\\],function\\(e\\)\\{\"use strict\";.{1,70}\\.default=\"([0-9][0-9.a-z_\\-]+)\"",
+    "Object\\.defineProperty\\(\\{__proto__:null,CI:!1,DEBUG:!1\\},Symbol\\.toStringTag,\\{value:\"Module\"\\}\\),\\w+=\"([0-9][0-9.a-z_\\-]+)\"",
+    "isLowLevelRegister:function\\(e\\)\\{return e<=3\\}\\},Symbol\\.toStringTag,\\{value:\"Module\"\\}\\),\\w+=\"([0-9][0-9.a-z_\\-]+)\""
+   ],
+   "replace": [],
+   "filename": [
+    "ember-([0-9][0-9.a-z_\\-]+)(\\.min)?\\.js"
+   ],
+   "hashes": {},
+   "npm": "ember",
+   "osv": false,
+   "vulnerabilities": [
+    {
+     "below": "0.9.7",
+     "severity": "high",
+     "identifiers": {
+      "summary": "Bound attributes aren't escaped properly",
+      "bug": "699"
+     },
+     "info": [
+      "https://github.com/emberjs/ember.js/issues/699"
+     ]
+    },
+    {
+     "below": "0.9.7.1",
+     "severity": "low",
+     "identifiers": {
+      "summary": "More rigorous XSS escaping from bindAttr",
+      "retid": "60"
+     },
+     "info": [
+      "https://github.com/emberjs/ember.js/blob/master/CHANGELOG.md"
+     ]
+    },
+    {
+     "atOrAbove": "1.0.0-rc.1",
+     "below": "1.0.0-rc.1.1",
+     "severity": "medium",
+     "identifiers": {
+      "CVE": [
+       "CVE-2013-4170"
+      ]
+     },
+     "info": [
+      "https://groups.google.com/forum/#!topic/ember-security/dokLVwwxAdM"
+     ]
+    },
+    {
+     "atOrAbove": "1.0.0-rc.2",
+     "below": "1.0.0-rc.2.1",
+     "severity": "medium",
+     "identifiers": {
+      "CVE": [
+       "CVE-2013-4170"
+      ]
+     },
+     "info": [
+      "https://groups.google.com/forum/#!topic/ember-security/dokLVwwxAdM"
+     ]
+    },
+    {
+     "atOrAbove": "1.0.0-rc.3",
+     "below": "1.0.0-rc.3.1",
+     "severity": "medium",
+     "identifiers": {
+      "CVE": [
+       "CVE-2013-4170"
+      ]
+     },
+     "info": [
+      "https://groups.google.com/forum/#!topic/ember-security/dokLVwwxAdM"
+     ]
+    },
+    {
+     "atOrAbove": "1.0.0-rc.4",
+     "below": "1.0.0-rc.4.1",
+     "severity": "medium",
+     "identifiers": {
+      "CVE": [
+       "CVE-2013-4170"
+      ]
+     },
+     "info": [
+      "https://groups.google.com/forum/#!topic/ember-security/dokLVwwxAdM"
+     ]
+    },
+    {
+     "atOrAbove": "1.0.0-rc.5",
+     "below": "1.0.0-rc.5.1",
+     "severity": "medium",
+     "identifiers": {
+      "CVE": [
+       "CVE-2013-4170"
+      ]
+     },
+     "info": [
+      "https://groups.google.com/forum/#!topic/ember-security/dokLVwwxAdM"
+     ]
+    },
+    {
+     "atOrAbove": "1.0.0-rc.6",
+     "below": "1.0.0-rc.6.1",
+     "severity": "medium",
+     "identifiers": {
+      "CVE": [
+       "CVE-2013-4170"
+      ]
+     },
+     "info": [
+      "https://groups.google.com/forum/#!topic/ember-security/dokLVwwxAdM"
+     ]
+    },
+    {
+     "atOrAbove": "1.0.0",
+     "below": "1.0.1",
+     "severity": "low",
+     "identifiers": {
+      "CVE": [
+       "CVE-2014-0013",
+       "CVE-2014-0014"
+      ]
+     },
+     "info": [
+      "https://groups.google.com/forum/#!topic/ember-security/2kpXXCxISS4",
+      "https://groups.google.com/forum/#!topic/ember-security/PSE4RzTi6l4"
+     ]
+    },
+    {
+     "atOrAbove": "1.1.0",
+     "below": "1.1.3",
+     "severity": "low",
+     "identifiers": {
+      "CVE": [
+       "CVE-2014-0013",
+       "CVE-2014-0014"
+      ]
+     },
+     "info": [
+      "https://groups.google.com/forum/#!topic/ember-security/2kpXXCxISS4",
+      "https://groups.google.com/forum/#!topic/ember-security/PSE4RzTi6l4"
+     ]
+    },
+    {
+     "atOrAbove": "1.2.0",
+     "below": "1.2.1",
+     "severity": "low",
+     "identifiers": {
+      "CVE": [
+       "CVE-2014-0013",
+       "CVE-2014-0014"
+      ]
+     },
+     "info": [
+      "https://groups.google.com/forum/#!topic/ember-security/2kpXXCxISS4",
+      "https://groups.google.com/forum/#!topic/ember-security/PSE4RzTi6l4"
+     ]
+    },
+    {
+     "atOrAbove": "1.2.0",
+     "below": "1.2.2",
+     "severity": "low",
+     "identifiers": {
+      "summary": "ember-routing-auto-location can be forced to redirect to another domain",
+      "CVE": [
+       "CVE-2014-0046"
+      ]
+     },
+     "info": [
+      "https://github.com/emberjs/ember.js/blob/v1.5.0/CHANGELOG.md",
+      "https://groups.google.com/forum/#!topic/ember-security/1h6FRgr8lXQ"
+     ]
+    },
+    {
+     "atOrAbove": "1.3.0",
+     "below": "1.3.1",
+     "severity": "low",
+     "identifiers": {
+      "CVE": [
+       "CVE-2014-0013",
+       "CVE-2014-0014"
+      ]
+     },
+     "info": [
+      "https://groups.google.com/forum/#!topic/ember-security/2kpXXCxISS4",
+      "https://groups.google.com/forum/#!topic/ember-security/PSE4RzTi6l4"
+     ]
+    },
+    {
+     "atOrAbove": "1.3.0",
+     "below": "1.3.2",
+     "severity": "low",
+     "identifiers": {
+      "summary": "ember-routing-auto-location can be forced to redirect to another domain",
+      "CVE": [
+       "CVE-2014-0046"
+      ]
+     },
+     "info": [
+      "https://github.com/emberjs/ember.js/blob/v1.5.0/CHANGELOG.md",
+      "https://groups.google.com/forum/#!topic/ember-security/1h6FRgr8lXQ"
+     ]
+    },
+    {
+     "atOrAbove": "1.4.0",
+     "below": "1.4.0-beta.2",
+     "severity": "low",
+     "identifiers": {
+      "CVE": [
+       "CVE-2014-0013",
+       "CVE-2014-0014"
+      ]
+     },
+     "info": [
+      "https://groups.google.com/forum/#!topic/ember-security/2kpXXCxISS4",
+      "https://groups.google.com/forum/#!topic/ember-security/PSE4RzTi6l4"
+     ]
+    },
+    {
+     "below": "1.5.0",
+     "severity": "low",
+     "identifiers": {
+      "summary": "ember-routing-auto-location can be forced to redirect to another domain",
+      "CVE": [
+       "CVE-2014-0046"
+      ]
+     },
+     "info": [
+      "https://github.com/emberjs/ember.js/blob/v1.5.0/CHANGELOG.md",
+      "https://groups.google.com/forum/#!topic/ember-security/1h6FRgr8lXQ"
+     ]
+    },
+    {
+     "atOrAbove": "1.8.0",
+     "below": "1.11.4",
+     "severity": "medium",
+     "identifiers": {
+      "CVE": [
+       "CVE-2015-7565"
+      ]
+     },
+     "info": [
+      "https://groups.google.com/forum/#!topic/ember-security/OfyQkoSuppY"
+     ]
+    },
+    {
+     "atOrAbove": "1.12.0",
+     "below": "1.12.2",
+     "severity": "medium",
+     "identifiers": {
+      "CVE": [
+       "CVE-2015-7565"
+      ]
+     },
+     "info": [
+      "https://groups.google.com/forum/#!topic/ember-security/OfyQkoSuppY"
+     ]
+    },
+    {
+     "atOrAbove": "1.13.0",
+     "below": "1.13.12",
+     "severity": "medium",
+     "identifiers": {
+      "CVE": [
+       "CVE-2015-7565"
+      ]
+     },
+     "info": [
+      "https://groups.google.com/forum/#!topic/ember-security/OfyQkoSuppY"
+     ]
+    },
+    {
+     "atOrAbove": "2.0.0",
+     "below": "2.0.3",
+     "severity": "medium",
+     "identifiers": {
+      "CVE": [
+       "CVE-2015-7565"
+      ]
+     },
+     "info": [
+      "https://groups.google.com/forum/#!topic/ember-security/OfyQkoSuppY"
+     ]
+    },
+    {
+     "atOrAbove": "2.1.0",
+     "below": "2.1.2",
+     "severity": "medium",
+     "identifiers": {
+      "CVE": [
+       "CVE-2015-7565"
+      ]
+     },
+     "info": [
+      "https://groups.google.com/forum/#!topic/ember-security/OfyQkoSuppY"
+     ]
+    },
+    {
+     "atOrAbove": "2.2.0",
+     "below": "2.2.1",
+     "severity": "medium",
+     "identifiers": {
+      "CVE": [
+       "CVE-2015-7565"
+      ]
+     },
+     "info": [
+      "https://groups.google.com/forum/#!topic/ember-security/OfyQkoSuppY"
+     ]
+    },
+    {
+     "below": "3.24.7",
+     "severity": "high",
+     "identifiers": {
+      "summary": "Prototype pollution",
+      "retid": "59"
+     },
+     "info": [
+      "https://blog.emberjs.com/ember-4-8-1-released/"
+     ]
+    },
+    {
+     "atOrAbove": "3.25.0",
+     "below": "3.28.10",
+     "severity": "high",
+     "identifiers": {
+      "summary": "Prototype pollution",
+      "retid": "58"
+     },
+     "info": [
+      "https://blog.emberjs.com/ember-4-8-1-released/"
+     ]
+    },
+    {
+     "atOrAbove": "4.0.0",
+     "below": "4.4.4",
+     "severity": "high",
+     "identifiers": {
+      "summary": "Prototype pollution",
+      "retid": "57"
+     },
+     "info": [
+      "https://blog.emberjs.com/ember-4-8-1-released/"
+     ]
+    },
+    {
+     "atOrAbove": "4.5.0",
+     "below": "4.8.1",
+     "severity": "high",
+     "identifiers": {
+      "summary": "Prototype pollution",
+      "retid": "56"
+     },
+     "info": [
+      "https://blog.emberjs.com/ember-4-8-1-released/"
+     ]
+    },
+    {
+     "atOrAbove": "4.9.0-alpha.1",
+     "below": "4.9.0-beta.3",
+     "severity": "high",
+     "identifiers": {
+      "summary": "Prototype pollution",
+      "retid": "55"
+     },
+     "info": [
+      "https://blog.emberjs.com/ember-4-8-1-released/"
+     ]
+    }
+   ]
+  },
+  "es-toolkit": {
+   "banner": [],
+   "deep": [],
+   "replace": [],
+   "filename": [
+    "es-toolkit-([0-9][0-9.a-z_\\-]+)(?:\\.min)?\\.js"
+   ],
+   "hashes": {},
+   "npm": "es-toolkit",
+   "osv": true
+  },
+  "flowplayer": {
+   "banner": [],
+   "deep": [],
+   "replace": [],
+   "filename": [
+    "flowplayer-([0-9][0-9.a-z_\\-]+)(\\.min)?\\.js"
+   ],
+   "hashes": {},
+   "npm": "flowplayer",
+   "osv": false,
+   "vulnerabilities": [
+    {
+     "below": "5.4.3",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "XSS vulnerability in Flash fallback",
+      "issue": "381"
+     },
+     "info": [
+      "https://github.com/flowplayer/flowplayer/issues/381"
+     ]
+    }
+   ]
+  },
+  "froala": {
+   "banner": [
+    "/\\*![\\s]+\\* froala_editor v([0-9][0-9.a-z_\\-]+)"
+   ],
+   "deep": [
+    "VERSION:\"([0-9][0-9.a-z_\\-]+)\",INSTANCES:\\[\\],OPTS_MAPPING:\\{\\}"
+   ],
+   "replace": [],
+   "filename": [],
+   "hashes": {},
+   "npm": "froala-editor",
+   "osv": true
+  },
+  "gsap": {
+   "banner": [
+    "\\* GSAP ([0-9][0-9.a-z_\\-]+)"
+   ],
+   "deep": [
+    "Tween\\.version = Timeline\\.version = gsap\\.version = \"([0-9][0-9.a-z_\\-]+)\"",
+    "\\(\"snap\",[\\w$]{1,4}\\)\\)(?:\\|\\|[\\w$]{1,4})?[;,][\\w$]{1,4}\\.version=[\\w$]{1,4}\\.version=[\\w$]{1,4}\\.version=\"([0-9][0-9.a-z_\\-]+)\"",
+    "_notifyPluginsOfEnabled=[\\w$]{1,3}\\._lazy=!1,[\\w$]{1,3}\\.version=\"([0-9][0-9.a-z_\\-]+)\""
+   ],
+   "replace": [],
+   "filename": [
+    "gsap-([0-9][0-9.a-z_\\-]+)(?:\\.min)?\\.js"
+   ],
+   "hashes": {},
+   "npm": "gsap",
+   "osv": true
+  },
+  "handlebars": {
+   "banner": [
+    "/\\*+![\\s]+(?:@license)?[\\s]+handlebars v+([0-9][0-9.a-z_\\-]+)"
+   ],
+   "deep": [
+    "Handlebars.VERSION = \"([0-9][0-9.a-z_\\-]+)\";",
+    "Handlebars=\\{VERSION:(?:'|\")([0-9][0-9.a-z_\\-]+)(?:'|\")",
+    "this.Handlebars=\\{\\};[\n\r \t]+\\(function\\([a-z]\\)\\{[a-z].VERSION=(?:'|\")([0-9][0-9.a-z_\\-]+)(?:'|\")",
+    "exports.HandlebarsEnvironment=[\\s\\S]{70,120}exports.VERSION=(?:'|\")([0-9][0-9.a-z_\\-]+)(?:'|\")",
+    "window\\.Handlebars=.,.\\.VERSION=\"([0-9][0-9.a-z_\\-]+)\"",
+    ".\\.HandlebarsEnvironment=.;var .=.\\(.\\),.=.\\(.\\),.=\"([0-9][0-9.a-z_\\-]+)\";.\\.VERSION="
+   ],
+   "replace": [],
+   "filename": [
+    "handlebars(?:js)?-([0-9][0-9.a-z_\\-]+)(.min)?\\.js"
+   ],
+   "hashes": {},
+   "npm": "handlebars",
+   "osv": true
+  },
+  "highcharts": {
+   "banner": [],
+   "deep": [
+    "product:\"Highcharts\",version:\"([0-9][0-9.a-z_\\-]+)\"",
+    "product=\"Highcharts\"[,;].\\.version=\"([0-9][0-9.a-z_\\-]+)\""
+   ],
+   "replace": [],
+   "filename": [],
+   "hashes": {},
+   "npm": "highcharts",
+   "osv": true
+  },
+  "highlightjs": {
+   "banner": [
+    "/\\*!\\s*[Hh]ighlight.js v([0-9][0-9.a-z_\\-]+)"
+   ],
+   "deep": [
+    "\"after:highlightBlock\"[\\s\\S]{0,170}versionString=['\"]([0-9][0-9.a-z_\\-]+)['\"]"
+   ],
+   "replace": [],
+   "filename": [
+    "highlight[-.]([0-9][0-9.a-z_\\-]+)(.min)?.js"
+   ],
+   "hashes": {},
+   "npm": "highlight.js",
+   "osv": true
+  },
+  "jPlayer": {
+   "banner": [
+    "/\\*!?[\n *]+jPlayer Plugin for jQuery (?:.*\n){1,10}[ *]+Version: ([0-9][0-9.a-z_\\-]+)",
+    "/\\*!? jPlayer ([0-9][0-9.a-z_\\-]+) for jQuery"
+   ],
+   "deep": [],
+   "replace": [],
+   "filename": [],
+   "hashes": {},
+   "npm": "jplayer",
+   "osv": true
+  },
+  "jquery": {
+   "banner": [
+    "/\\*!? jQuery v([0-9][0-9.a-z_\\-]+)",
+    "\\* jQuery JavaScript Library v([0-9][0-9.a-z_\\-]+)",
+    "\\* jQuery ([0-9][0-9.a-z_\\-]+) - New Wave Javascript",
+    "/\\*![\\s]+\\* jQuery JavaScript Library v([0-9][0-9.a-z_\\-]+)",
+    "// \\$Id: jquery.js,v ([0-9][0-9.a-z_\\-]+)",
+    "/\\*! jQuery v([0-9][0-9.a-z_\\-]+)"
+   ],
+   "deep": [
+    "[^a-z]f=\"([0-9][0-9.a-z_\\-]+)\",.*[^a-z]jquery:f,",
+    "[^a-z]m=\"([0-9][0-9.a-z_\\-]+)\",.*[^a-z]jquery:m,",
+    "[^a-z.]jquery:[ ]?\"([0-9][0-9.a-z_\\-]+)\"",
+    "\\$\\.documentElement,Q=e.jQuery,Z=e\\.\\$,ee=\\{\\},te=\\[\\],ne=\"([0-9][0-9.a-z_\\-]+)\"",
+    "=\"([0-9][0-9.a-z_\\-]+)\",.{50,300}(.)\\.fn=(\\2)\\.prototype=\\{jquery:"
+   ],
+   "replace": [
+    [
+     "var [a-z]=[a-z]\\.document,([a-z])=\"([0-9][0-9.a-z_\\-]+)\",([a-z])=.{130,160};\\3\\.fn=\\3\\.prototype=\\{jquery:\\1",
+     "\\2"
+    ]
+   ],
+   "filename": [
+    "jquery-([0-9][0-9.a-z_\\-]+)(\\.min)?\\.js"
+   ],
+   "hashes": {},
+   "npm": "jquery",
+   "osv": true
+  },
+  "jquery-deparam": {
+   "banner": [],
+   "deep": [],
+   "replace": [],
+   "filename": [],
+   "hashes": {
+    "10a68e5048995351a01b0ad7f322bb755a576a02": "0.5.2",
+    "2aae12841f4d00143ffc1effa59fbd058218c29f": "0.4.0",
+    "61c9d49ae64331402c3bde766c9dc504ed2ca509": "0.5.3",
+    "851bc74dc664aa55130ecc74dd6b1243becc3242": "0.4.1",
+    "967942805137f9eb0ae26005d94e8285e2e288a0": "0.3.0",
+    "b8f063c860fa3aab266df06b290e7da648f9328d": "0.4.2",
+    "fbf2e115feae7ade26788e38ebf338af11a98bb2": "0.1.0"
+   },
+   "npm": "jquery-deparam",
+   "osv": true
+  },
+  "jquery-migrate": {
+   "banner": [
+    "/\\*!?(?:\n \\*)? jQuery Migrate(?: -)? v([0-9][0-9.a-z_\\-]+)"
+   ],
+   "deep": [
+    "\\.migrateVersion ?= ?\"([0-9][0-9.a-z_\\-]+)\"[\\s\\S]{10,150}(migrateDisablePatches|migrateWarnings|JQMIGRATE)",
+    "jQuery\\.migrateVersion ?= ?\"([0-9][0-9.a-z_\\-]+)\""
+   ],
+   "replace": [],
+   "filename": [
+    "jquery-migrate-([0-9][0-9.a-z_\\-]+)(.min)?\\.js"
+   ],
+   "hashes": {},
+   "npm": "jquery-migrate",
+   "osv": false,
+   "vulnerabilities": [
+    {
+     "below": "1.2.0",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "cross-site-scripting",
+      "issue": "36"
+     },
+     "info": [
+      "http://blog.jquery.com/2013/05/01/jquery-migrate-1-2-0-released/",
+      "https://github.com/jquery/jquery-migrate/issues/36"
+     ]
+    },
+    {
+     "below": "1.2.2",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "Selector interpreted as HTML",
+      "bug": "11290"
+     },
+     "info": [
+      "http://bugs.jquery.com/ticket/11290",
+      "http://research.insecurelabs.org/jquery/test/"
+     ]
+    }
+   ]
+  },
+  "jquery-mobile": {
+   "banner": [
+    "/\\*!?[\\s*]*jQuery Mobile(?: -)? v?([0-9][0-9.a-z_\\-]+)",
+    "// Version of the jQuery Mobile Framework[\\s]+version: *[\"']([0-9][0-9.a-z_\\-]+)[\"'],"
+   ],
+   "deep": [],
+   "replace": [],
+   "filename": [
+    "jquery.mobile-([0-9][0-9.a-z_\\-]+)(.min)?\\.js"
+   ],
+   "hashes": {},
+   "npm": "jquery-mobile",
+   "osv": true
+  },
+  "jquery-ui": {
+   "banner": [
+    "/\\*!? jQuery UI - v([0-9][0-9.a-z_\\-]+)",
+    "/\\*!?[\n *]+jQuery UI ([0-9][0-9.a-z_\\-]+)"
+   ],
+   "deep": [],
+   "replace": [],
+   "filename": [],
+   "hashes": {},
+   "npm": "jquery-ui",
+   "osv": true
+  },
+  "jquery-ui-autocomplete": {
+   "banner": [
+    "/\\*!? jQuery UI - v([0-9][0-9.a-z_\\-]+)(.*\n){1,3}.*jquery\\.ui\\.autocomplete\\.js",
+    "/\\*!?[\n *]+jQuery UI ([0-9][0-9.a-z_\\-]+)(.*\n)*.*\\.ui\\.autocomplete",
+    "/\\*!?[\n *]+jQuery UI Autocomplete ([0-9][0-9.a-z_\\-]+)",
+    "/\\*!? jQuery UI - v([0-9][0-9.a-z_\\-]+)(.*\n){1,3}\\* Includes: .* autocomplete\\.js"
+   ],
+   "deep": [],
+   "replace": [],
+   "filename": [],
+   "hashes": {},
+   "npm": "jquery-ui",
+   "osv": true
+  },
+  "jquery-ui-dialog": {
+   "banner": [
+    "/\\*!? jQuery UI - v([0-9][0-9.a-z_\\-]+)(.*\n){1,3}.*jquery\\.ui\\.dialog\\.js",
+    "/\\*!?[\n *]+jQuery UI ([0-9][0-9.a-z_\\-]+)(.*\n)*.*\\.ui\\.dialog",
+    "/\\*!?[\n *]+jQuery UI Dialog ([0-9][0-9.a-z_\\-]+)",
+    "/\\*!? jQuery UI - v([0-9][0-9.a-z_\\-]+)(.*\n){1,3}\\* Includes: .* dialog\\.js"
+   ],
+   "deep": [],
+   "replace": [],
+   "filename": [],
+   "hashes": {},
+   "npm": "jquery-ui",
+   "osv": true
+  },
+  "jquery-ui-tooltip": {
+   "banner": [
+    "/\\*!? jQuery UI - v([0-9][0-9.a-z_\\-]+)(.*\n){1,3}.*jquery\\.ui\\.tooltip\\.js",
+    "/\\*!?[\n *]+jQuery UI ([0-9][0-9.a-z_\\-]+)(.*\n)*.*\\.ui\\.tooltip",
+    "/\\*!?[\n *]+jQuery UI Tooltip ([0-9][0-9.a-z_\\-]+)"
+   ],
+   "deep": [],
+   "replace": [],
+   "filename": [],
+   "hashes": {},
+   "npm": "jquery-ui",
+   "osv": true
+  },
+  "jquery-validation": {
+   "banner": [
+    "/\\*!?(?:\n \\*)?[\\s]*jQuery Validation Plugin -? ?v([0-9][0-9.a-z_\\-]+)"
+   ],
+   "deep": [
+    "Original file: /npm/jquery-validation@([0-9][0-9.a-z_\\-]+)/dist/jquery.validate.js"
+   ],
+   "replace": [],
+   "filename": [
+    "jquery.validat(?:ion|e)-([0-9][0-9.a-z_\\-]+)(.min)?\\.js"
+   ],
+   "hashes": {},
+   "npm": "jquery-validation",
+   "osv": true
+  },
+  "jquery.datatables": {
+   "banner": [
+    "/\\*! DataTables ([0-9][0-9.a-z_\\-]+)"
+   ],
+   "deep": [
+    "http://www.datatables.net\n +DataTables ([0-9][0-9.a-z_\\-]+)",
+    ".\\.version=\"([0-9][0-9.a-z_\\-]+)\";[\\s]*.\\.settings=\\[\\];[\\s]*.\\.models=\\{[\\s]*\\};[\\s]*.\\.models.oSearch"
+   ],
+   "replace": [],
+   "filename": [
+    "jquery.dataTables-([0-9][0-9.a-z_\\-]+)(\\.min)?\\.js"
+   ],
+   "hashes": {},
+   "npm": "datatables.net",
+   "osv": true
+  },
+  "jquery.prettyPhoto": {
+   "banner": [
+    "/\\*[\r\n -]+Class: prettyPhoto(?:.*\n){1,3}[ ]*Version: ([0-9][0-9.a-z_\\-]+)"
+   ],
+   "deep": [
+    "\\.prettyPhoto[ ]?=[ ]?\\{version:[ ]?(?:'|\")([0-9][0-9.a-z_\\-]+)(?:'|\")\\}"
+   ],
+   "replace": [],
+   "filename": [],
+   "hashes": {},
+   "npm": "",
+   "osv": false,
+   "vulnerabilities": [
+    {
+     "below": "3.1.5",
+     "severity": "medium",
+     "identifiers": {
+      "CVE": [
+       "CVE-2013-6837"
+      ]
+     },
+     "info": [
+      "https://nvd.nist.gov/vuln/detail/CVE-2013-6837"
+     ]
+    },
+    {
+     "below": "3.1.6",
+     "severity": "high",
+     "identifiers": {
+      "issue": "149"
+     },
+     "info": [
+      "https://blog.anantshri.info/forgotten_disclosure_dom_xss_prettyphoto",
+      "https://github.com/scaron/prettyphoto/issues/149"
+     ]
+    }
+   ]
+  },
+  "jquery.terminal": {
+   "banner": [],
+   "deep": [
+    "version ([0-9][0-9.a-z_\\-]+)[\\s]+\\*[\\s]+\\* This file is part of jQuery Terminal.",
+    "\\$\\.terminal=\\{version:\"([0-9][0-9.a-z_\\-]+)\""
+   ],
+   "replace": [],
+   "filename": [],
+   "hashes": {},
+   "npm": "jquery.terminal",
+   "osv": true
+  },
+  "jszip": {
+   "banner": [
+    "/\\*![\\s]+JSZip v([0-9][0-9.a-z_\\-]+) "
+   ],
+   "deep": [],
+   "replace": [],
+   "filename": [
+    "jszip-([0-9][0-9.a-z_\\-]+)(\\.min)?\\.js"
+   ],
+   "hashes": {},
+   "npm": "jszip",
+   "osv": true
+  },
+  "knockout": {
+   "banner": [
+    "(?:\\*|//) Knockout JavaScript library v([0-9][0-9.a-z_\\-]+)"
+   ],
+   "deep": [
+    ".version=\"([0-9][0-9.a-z_\\-]+)\",_.b\\(.version.,_.version\\),_.options=\\{deferUpdates:!1,useOnlyNativeEvents:!1,foreachHidesDestroyed:!1\\}"
+   ],
+   "replace": [],
+   "filename": [
+    "knockout-([0-9][0-9.a-z_\\-]+)(.min)?\\.js"
+   ],
+   "hashes": {},
+   "npm": "knockout",
+   "osv": true
+  },
+  "lodash": {
+   "banner": [
+    "/\\*[\\s*!]+(?:@license)?[\\s*]+(?:Lo-Dash|lodash|Lodash) v?([0-9][0-9.a-z_\\-]+)[\\s\\S]{1,200}Build: `lodash modern -o",
+    "/\\*[\\s*!]+(?:@license)?[\\s*]+(?:Lo-Dash|lodash|Lodash) v?([0-9][0-9.a-z_\\-]+) <",
+    "/\\*[\\s*!]+(?:@license)?[\\s*]+(?:Lo-Dash|lodash|Lodash) v?([0-9][0-9.a-z_\\-]+) lodash.com/license",
+    "/\\*[\\s*]+@license[\\s*]+(?:Lo-Dash|lodhash|Lodash)[\\s\\S]{1,500}var VERSION *= *['\"]([0-9][0-9.a-z_\\-]+)['\"]"
+   ],
+   "deep": [
+    "var VERSION=\"([0-9][0-9.a-z_\\-]+)\";var BIND_FLAG=1,BIND_KEY_FLAG=2,CURRY_BOUND_FLAG=4,CURRY_FLAG=8"
+   ],
+   "replace": [],
+   "filename": [],
+   "hashes": {},
+   "npm": "lodash",
+   "osv": true
+  },
+  "markdown-it": {
+   "banner": [
+    "/\\*! markdown-it(?:-ins)? ([0-9][0-9.a-z_\\-]+)"
+   ],
+   "deep": [],
+   "replace": [],
+   "filename": [
+    "markdown-it-([0-9][0-9.a-z_\\-]+)(\\.min)?\\.js"
+   ],
+   "hashes": {},
+   "npm": "markdown-it",
+   "osv": true
+  },
+  "marked": {
+   "banner": [],
+   "deep": [
+    "/[!*\\s/]+[\\s]marked v([0-9][0-9.a-z_\\-]+)"
+   ],
+   "replace": [],
+   "filename": [
+    "marked[-.]([0-9][0-9.a-z_\\-]+)(.min)?.js"
+   ],
+   "hashes": {},
+   "npm": "marked",
+   "osv": true
+  },
+  "mathjax": {
+   "banner": [],
+   "deep": [
+    "\\.MathJax\\.config\\.startup;{10,100}.\\.VERSION=\"([0-9][0-9.a-z_\\-]+)\"",
+    "\\.MathJax=\\{version:\"([0-9][0-9.a-z_\\-]+)\"",
+    "MathJax.{0,100}.\\.VERSION=void 0,.\\.VERSION=\"([0-9][0-9.a-z_\\-]+)\"",
+    "MathJax\\.version=\"([0-9][0-9.a-z_\\-]+)\";",
+    "\\.mathjaxVersion=\"([0-9][0-9.a-z_\\-]+)\""
+   ],
+   "replace": [],
+   "filename": [],
+   "hashes": {},
+   "npm": "mathjax",
+   "osv": true
+  },
+  "moment.js": {
+   "banner": [
+    "//!? moment.js(?:[\n\r]+)//!? version : ([0-9][0-9.a-z_\\-]+)",
+    "/\\* Moment.js +\\| +version : ([0-9][0-9.a-z_\\-]+) \\|",
+    "// Moment.js is freely distributable under the terms of the MIT license.[\\s]+//[\\s]+// Version ([0-9][0-9.a-z_\\-]+)"
+   ],
+   "deep": [
+    "\\.version=\"([0-9][0-9.a-z_\\-]+)\".{20,60}\"isBefore\".{20,60}\"isAfter\".{200,500}\\.isMoment=",
+    "\\.version=\"([0-9][0-9.a-z_\\-]+)\".{20,300}duration.{2,100}\\.isMoment=",
+    "\\.isMoment\\(.{50,400}_isUTC.{50,400}=\"([0-9][0-9.a-z_\\-]+)\"",
+    "=\"([0-9][0-9.a-z_\\-]+)\".{300,1000}Years:31536e6.{60,80}\\.isMoment"
+   ],
+   "replace": [],
+   "filename": [
+    "moment(?:-|\\.)([0-9][0-9.a-z_\\-]+)(?:-min)?\\.js"
+   ],
+   "hashes": {},
+   "npm": "moment",
+   "osv": true
+  },
+  "mootools": {
+   "banner": [],
+   "deep": [
+    "this\\.MooTools\\s*=\\s*\\{[\\s\\S]{0,30}version:\\s*['\"]([0-9][0-9.a-z_\\-]+)['\"]"
+   ],
+   "replace": [],
+   "filename": [
+    "mootools-([0-9][0-9.a-z_\\-]+)(?:\\.min)?\\.js"
+   ],
+   "hashes": {},
+   "npm": "mootools",
+   "osv": true
+  },
+  "mustache.js": {
+   "banner": [],
+   "deep": [
+    "name:\\s*['\"]mustache.js['\"],\\s*version:\\s*['\"]([0-9][0-9.a-z_\\-]+)['\"]",
+    "name=\"mustache.js\"[;,].\\.version=\"([0-9][0-9.a-z_\\-]+)\"",
+    "[^a-z]mustache.version[ ]?=[ ]?(?:'|\")([0-9][0-9.a-z_\\-]+)(?:'|\")",
+    "exports.name[ ]?=[ ]?\"mustache.js\";[\n ]*exports.version[ ]?=[ ]?(?:'|\")([0-9][0-9.a-z_\\-]+)(?:'|\");"
+   ],
+   "replace": [],
+   "filename": [
+    "mustache(?:js)?-([0-9][0-9.a-z_\\-]+)(.min)?\\.js"
+   ],
+   "hashes": {},
+   "npm": "mustache",
+   "osv": true
+  },
+  "nextjs": {
+   "banner": [],
+   "deep": [
+    "version=\"([0-9][0-9.a-z_\\-]+)\".{1,1500}document\\.getElementById\\(\"__NEXT_DATA__\"\\)\\.textContent",
+    "document\\.getElementById\\(\"__NEXT_DATA__\"\\)\\.textContent\\);window\\.__NEXT_DATA__=.;.\\.version=\"([0-9][0-9.a-z_\\-]+)\"",
+    "=\"([0-9][0-9.a-z_\\-]+)\"[\\s\\S]{10,100}Component[\\s\\S]{1,10}componentDidCatch[\\s\\S]{10,30}componentDidMount"
+   ],
+   "replace": [],
+   "filename": [],
+   "hashes": {},
+   "npm": "next",
+   "osv": true
+  },
+  "pdf.js": {
+   "banner": [],
+   "deep": [
+    "(?:const|var) pdfjsVersion = ['\"]([0-9][0-9.a-z_\\-]+)['\"];",
+    "PDFJS.version ?= ?['\"]([0-9][0-9.a-z_\\-]+)['\"]",
+    "apiVersion: ?['\"]([0-9][0-9.a-z_\\-]+)['\"][\\s\\S]*,data(:[a-zA-Z.]{1,6})?,[\\s\\S]*password(:[a-zA-Z.]{1,10})?,[\\s\\S]*disableAutoFetch(:[a-zA-Z.]{1,22})?,[\\s\\S]*rangeChunkSize",
+    "messageHandler\\.sendWithPromise\\(\"GetDocRequest\",\\{docId:[a-zA-Z],apiVersion:\"([0-9][0-9.a-z_\\-]+)\"",
+    "const version = ['\"]([0-9][0-9.a-z_\\-]+)['\"];\\s*const build ="
+   ],
+   "replace": [],
+   "filename": [],
+   "hashes": {},
+   "npm": "pdfjs-dist",
+   "osv": true
+  },
+  "pdfobject": {
+   "banner": [
+    "\\* +PDFObject v([0-9][0-9.a-z_\\-]+)",
+    "/*[\\s]+PDFObject v([0-9][0-9.a-z_\\-]+)"
+   ],
+   "deep": [
+    "let pdfobjectversion = \"([0-9][0-9.a-z_\\-]+)\";",
+    "pdfobjectversion:\"([0-9][0-9.a-z_\\-]+)\""
+   ],
+   "replace": [],
+   "filename": [],
+   "hashes": {},
+   "npm": "pdfobject",
+   "osv": true
+  },
+  "pendo": {
+   "banner": [
+    "// Pendo Agent Wrapper\n//[\\s]+Environment:[\\s]+[^\n]+\n// Agent Version:[\\s]+([0-9][0-9.a-z_\\-]+)"
+   ],
+   "deep": [],
+   "replace": [],
+   "filename": [],
+   "hashes": {},
+   "npm": "pendo",
+   "osv": false,
+   "vulnerabilities": [
+    {
+     "below": "2.15.18",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "Patched XSS vulnerability around script loading",
+      "retid": "74"
+     },
+     "info": [
+      "https://developers.pendo.io/agent-version-2-15-18/"
+     ]
+    }
+   ]
+  },
+  "plupload": {
+   "banner": [
+    "\\* Plupload - multi-runtime File Uploader(?:\r|\n)+ \\* v([0-9][0-9.a-z_\\-]+)"
+   ],
+   "deep": [
+    "var g=\\{VERSION:\"([0-9][0-9.a-z_\\-]+)\",.*;window.plupload=g\\}"
+   ],
+   "replace": [],
+   "filename": [
+    "plupload-([0-9][0-9.a-z_\\-]+)(.min)?\\.js"
+   ],
+   "hashes": {},
+   "npm": "plupload",
+   "osv": true
+  },
+  "preact": {
+   "banner": [],
+   "deep": [],
+   "replace": [],
+   "filename": [
+    "preact-([0-9][0-9.a-z_\\-]+)(?:\\.min|\\.module|\\.umd)?\\.m?js"
+   ],
+   "hashes": {},
+   "npm": "preact",
+   "osv": true
+  },
+  "protobufjs": {
+   "banner": [],
+   "deep": [
+    "protobuf\\.js v([0-9][0-9.a-z_\\-]+)"
+   ],
+   "replace": [],
+   "filename": [
+    "protobuf-([0-9][0-9.a-z_\\-]+)(?:\\.min)?\\.js"
+   ],
+   "hashes": {},
+   "npm": "protobufjs",
+   "osv": true
+  },
+  "prototypejs": {
+   "banner": [],
+   "deep": [
+    "Prototype JavaScript framework, version ([0-9][0-9.a-z_\\-]+)",
+    "Prototype[ ]?=[ ]?\\{[ \r\n\t]*Version:[ ]?(?:'|\")([0-9][0-9.a-z_\\-]+)(?:'|\")"
+   ],
+   "replace": [],
+   "filename": [
+    "prototype-([0-9][0-9.a-z_\\-]+)(.min)?\\.js"
+   ],
+   "hashes": {},
+   "npm": "prototypejs",
+   "osv": false,
+   "vulnerabilities": [
+    {
+     "below": "1.5.1.2",
+     "severity": "high",
+     "identifiers": {
+      "CVE": [
+       "CVE-2008-7220"
+      ]
+     },
+     "info": [
+      "http://prototypejs.org/2008/01/25/prototype-1-6-0-2-bug-fixes-performance-improvements-and-security/",
+      "http://www.cvedetails.com/cve/CVE-2008-7220/"
+     ]
+    },
+    {
+     "atOrAbove": "1.6.0",
+     "below": "1.6.0.2",
+     "severity": "high",
+     "identifiers": {
+      "CVE": [
+       "CVE-2008-7220"
+      ]
+     },
+     "info": [
+      "http://prototypejs.org/2008/01/25/prototype-1-6-0-2-bug-fixes-performance-improvements-and-security/",
+      "http://www.cvedetails.com/cve/CVE-2008-7220/"
+     ]
+    },
+    {
+     "below": "1.7.4",
+     "severity": "high",
+     "identifiers": {
+      "summary": "An issue was discovered in the stripTags and unescapeHTML components in Prototype 1.7.3 where an attacker can cause a Regular Expression Denial of Service (ReDOS) through stripping crafted HTML tags.",
+      "CVE": [
+       "CVE-2020-27511"
+      ]
+     },
+     "info": [
+      "https://nvd.nist.gov/vuln/detail/CVE-2020-27511",
+      "https://github.com/prototypejs/prototype/issues/355"
+     ]
+    }
+   ]
+  },
+  "quill": {
+   "banner": [],
+   "deep": [
+    "Quill Editor v([0-9][0-9.a-z_\\-]+)",
+    "static version=\"([0-9][0-9.a-z_\\-]+)\";static imports=\\{delta:[^,]{1,20},parchment:"
+   ],
+   "replace": [],
+   "filename": [
+    "quill-([0-9][0-9.a-z_\\-]+)(?:\\.min)?\\.js"
+   ],
+   "hashes": {},
+   "npm": "quill",
+   "osv": true
+  },
+  "react": {
+   "banner": [
+    "/\\*\\*\n +\\* React \\(with addons\\) ?v([0-9][0-9.a-z_\\-]+)",
+    "/\\*\\*\n +\\* React v([0-9][0-9.a-z_\\-]+)",
+    "/\\*\\* @license React v([0-9][0-9.a-z_\\-]+)[\\s]*\\* react(-jsx-runtime)?\\."
+   ],
+   "deep": [
+    "\"\\./ReactReconciler\":[0-9]+,\"\\./Transaction\":[0-9]+,\"fbjs/lib/invariant\":[0-9]+\\}\\],[0-9]+:\\[function\\(require,module,exports\\)\\{\"use strict\";module\\.exports=\"([0-9][0-9.a-z_\\-]+)\"\\}",
+    "ReactVersion\\.js[\\*! \\\\/\n\r]{0,100}function\\(e,t\\)\\{\"use strict\";e\\.exports=\"([0-9][0-9.a-z_\\-]+)\"",
+    "expected a ReactNode.[\\s\\S]{0,1800}?function\\(e,t\\)\\{\"use strict\";e\\.exports=\"([0-9][0-9.a-z_\\-]+)\""
+   ],
+   "replace": [],
+   "filename": [],
+   "hashes": {},
+   "npm": "react",
+   "osv": true
+  },
+  "react-dom": {
+   "banner": [
+    "/\\*\\* @license React v([0-9][0-9.a-z_\\-]+)[\\s]*\\* react-dom\\."
+   ],
+   "deep": [
+    "version:\"([0-9][0-9.a-z_\\-]+)[a-z0-9\\-]*\"[\\s,]*rendererPackageName:\"react-dom\"",
+    "return[\\s]+ReactSharedInternals.[a-zA-Z].useHostTransitionStatus\\(\\)[;]?[\\s]*\\}[;,][\\s]*exports.version[\\s]*=[\\s]*\"([0-9][0-9.a-z_\\-]+)\""
+   ],
+   "replace": [],
+   "filename": [],
+   "hashes": {},
+   "npm": "react-dom",
+   "osv": true
+  },
+  "react-is": {
+   "banner": [
+    "/\\*\\* @license React v([0-9][0-9.a-z_\\-]+)[\\s]*\\* react-is\\."
+   ],
+   "deep": [],
+   "replace": [],
+   "filename": [],
+   "hashes": {},
+   "npm": "react-is",
+   "osv": true
+  },
+  "scheduler": {
+   "banner": [
+    "/\\*\\* @license React v([0-9][0-9.a-z_\\-]+)[\\s]*\\* scheduler\\."
+   ],
+   "deep": [],
+   "replace": [],
+   "filename": [],
+   "hashes": {},
+   "npm": "scheduler",
+   "osv": true
+  },
+  "select2": {
+   "banner": [
+    "/\\*!(?:[\\s]+\\*)? Select2 ([0-9][0-9.a-z_\\-]+)",
+    "/\\*[\\s]+Copyright 20[0-9]{2} [I]gor V[a]ynberg[\\s]+Version: ([0-9][0-9.a-z_\\-]+)[\\s\\S]{1,5000}(\\.attr\\(\"class\",\"select2-sizer\"|\\.data\\(document, *\"select2-lastpos\"|document\\)\\.data\\(\"select2-lastpos\"|SingleSelect2, *MultiSelect2|window.Select2 *!== *undefined)"
+   ],
+   "deep": [],
+   "replace": [],
+   "filename": [],
+   "hashes": {},
+   "npm": "select2",
+   "osv": true
+  },
+  "sessvars": {
+   "banner": [],
+   "deep": [
+    "sessvars ver ([0-9][0-9.a-z_\\-]+)"
+   ],
+   "replace": [],
+   "filename": [
+    "sessvars-([0-9][0-9.a-z_\\-]+)(.min)?\\.js"
+   ],
+   "hashes": {},
+   "npm": "sessvars",
+   "osv": false,
+   "vulnerabilities": [
+    {
+     "below": "1.01",
+     "severity": "low",
+     "identifiers": {
+      "summary": "Unsanitized data passed to eval()"
+     },
+     "info": [
+      "http://www.thomasfrank.se/sessionvars.html"
+     ]
+    }
+   ]
+  },
+  "svelte": {
+   "banner": [],
+   "deep": [
+    "generated by Svelte v\\$\\{['\"]([0-9][0-9.a-z_\\-]+)['\"]\\}",
+    "generated by Svelte v([0-9][0-9.a-z_\\-]+) \\*/",
+    "version: '([0-9][0-9.a-z_\\-]+)' [\\s\\S]{80,200}'SvelteDOMInsert'",
+    "VERSION = '([0-9][0-9.a-z_\\-]+)'[\\s\\S]{21,200}parse\\$[0-9][\\s\\S]{10,80}preprocess",
+    "var version\\$[0-9] = \"([0-9][0-9.a-z_\\-]+)\";[\\s\\S]{10,30}normalizeOptions\\(options\\)[\\s\\S]{80,200}'SvelteComponent.html'"
+   ],
+   "replace": [],
+   "filename": [
+    "svelte[@\\-]([0-9][0-9.a-z_\\-]+)(.min)?\\.m?js"
+   ],
+   "hashes": {},
+   "npm": "svelte",
+   "osv": true
+  },
+  "swfobject": {
+   "banner": [],
+   "deep": [
+    "SWFObject v([0-9][0-9.a-z_\\-]+) "
+   ],
+   "replace": [],
+   "filename": [
+    "swfobject_([0-9][0-9.a-z_\\-]+)(.min)?\\.js"
+   ],
+   "hashes": {},
+   "npm": "swfobject",
+   "osv": false,
+   "vulnerabilities": [
+    {
+     "below": "2.1",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "DOM-based XSS",
+      "retid": "1"
+     },
+     "info": [
+      "https://github.com/swfobject/swfobject/wiki/SWFObject-Release-Notes#swfobject-v21-beta7-june-6th-2008"
+     ]
+    }
+   ]
+  },
+  "swiper": {
+   "banner": [
+    "\\* Swiper ([0-9][0-9.a-z_\\-]+)"
+   ],
+   "deep": [],
+   "replace": [],
+   "filename": [
+    "swiper[-.]([0-9][0-9.a-z_\\-]+)(.min)?.js"
+   ],
+   "hashes": {},
+   "npm": "swiper",
+   "osv": true
+  },
+  "tableexport.jquery.plugin": {
+   "banner": [
+    "/\\*[\\s]+tableExport.jquery.plugin[\\s]+Version ([0-9][0-9.a-z_\\-]+)",
+    "/\\*![\\s]+\\* TableExport.js v([0-9][0-9.a-z_\\-]+)"
+   ],
+   "deep": [],
+   "replace": [],
+   "filename": [],
+   "hashes": {},
+   "npm": "tableexport.jquery.plugin",
+   "osv": true
+  },
+  "threejs": {
+   "banner": [],
+   "deep": [],
+   "replace": [
+    [
+     "Copyright 2010-20[0-9]{2} Three.js [\\s\\S]{0,90}const (?:REVISION|[a-z]) ?= ?['\"]([0-9]+)['\"]",
+     "0.\\1.0"
+    ],
+    [
+     "THREE ?= ?\\{\\}\\)\\)?;?[\\s]*\\}\\)?\\(this, ?\\(function ?\\([a-z]+\\) ?\\{ ?[\"']use strict[\"'];[\\s]*const (?:REVISION|[a-z]) ?= ?['\"]([0-9]+)['\"]",
+     "0.\\1.0"
+    ],
+    [
+     "QuaternionLinearInterpolant=[a-z]+;[a-z].REVISION=['\"]([0-9]+)['\"]",
+     "0.\\1.0"
+    ]
+   ],
+   "filename": [],
+   "hashes": {},
+   "npm": "three",
+   "osv": true
+  },
+  "tinyMCE": {
+   "banner": [
+    "// ([0-9][0-9.a-z_\\-]+) \\([0-9\\-]+\\)[\n\r]+.{0,1200}l=.tinymce/geom/Rect.",
+    "/\\*\\*[\\s]*\\* TinyMCE version ([0-9][0-9.a-z_\\-]+)"
+   ],
+   "deep": [],
+   "replace": [
+    [
+     "tinyMCEPreInit.*majorVersion:.([0-9]+).,minorVersion:.([0-9.]+).",
+     "\\1.\\2"
+    ],
+    [
+     "majorVersion:.([0-9]+).,minorVersion:.([0-9.]+).,.*tinyMCEPreInit",
+     "\\1.\\2"
+    ]
+   ],
+   "filename": [],
+   "hashes": {},
+   "npm": "tinymce",
+   "osv": true
+  },
+  "ua-parser-js": {
+   "banner": [
+    "/\\* UAParser.js v([0-9][0-9.a-z_\\-]+)",
+    "/\\*[*!](?:@license)?[\\s]+\\* UAParser.js v([0-9][0-9.a-z_\\-]+)",
+    "// UAParser.js v([0-9][0-9.a-z_\\-]+)"
+   ],
+   "deep": [
+    ".\\.VERSION=\"([0-9][0-9.a-z_\\-]+)\",.\\.BROWSER=\\{NAME:.,MAJOR:\"major\",VERSION:.\\},.\\.CPU=\\{ARCHITECTURE:",
+    ".\\.VERSION=\"([0-9][0-9.a-z_\\-]+)\",.\\.BROWSER=.\\(\\[[^\\]]{1,20}\\]\\),.\\.CPU=",
+    "LIBVERSION=\"([0-9][0-9.a-z_\\-]+)\",EMPTY=\"\",UNKNOWN=\"\\?\",FUNC_TYPE=\"function\",UNDEF_TYPE=\"undefined\"",
+    ".=\"([0-9][0-9.a-z_\\-]+)\",.=\"\",.=\"\\?\",.=\"function\",.=\"undefined\",.=\"object\",(.=\"string\",)?.=\"major\",.=\"model\",.=\"name\",.=\"type\",.=\"vendor\""
+   ],
+   "replace": [],
+   "filename": [],
+   "hashes": {},
+   "npm": "ua-parser-js",
+   "osv": true
+  },
+  "underscore.js": {
+   "banner": [
+    "//[\\s]*Underscore.js ([0-9][0-9.a-z_\\-]+)",
+    "// *Underscore\\.js[\\s\\S]{1,2500}_\\.VERSION *= *['\"]([0-9][0-9.a-z_\\-]+)['\"]"
+   ],
+   "deep": [],
+   "replace": [],
+   "filename": [],
+   "hashes": {},
+   "npm": "underscore",
+   "osv": true
+  },
+  "video.js": {
+   "banner": [
+    "\\* Video\\.js ([0-9][0-9.a-z_\\-]+)"
+   ],
+   "deep": [
+    "\\.videojs=[a-zA-Z]\\(\\)\\}\\(this,function\\(\\)\\{var [a-zA-Z]=[\"']([0-9][0-9.a-z_\\-]+)[\"']",
+    "[\"']The element or ID supplied is not valid. \\(videojs\\)[\"']\\)[\\s\\S]{100,400}var (?:[a-zA-Z]{1,2},)?[a-zA-Z]{1,2}=[\"']([0-9][0-9.a-z_\\-]+)[\"']"
+   ],
+   "replace": [],
+   "filename": [
+    "video\\.js[-.]([0-9][0-9.a-z_\\-]+)(\\.min)?\\.js"
+   ],
+   "hashes": {},
+   "npm": "video.js",
+   "osv": true
+  },
+  "vue": {
+   "banner": [
+    "/\\*!\\n \\* Vue.js v([0-9][0-9.a-z_\\-]+)",
+    "/\\*\\*?!?\\n ?\\* vue v([0-9][0-9.a-z_\\-]+)",
+    "\\* Original file: /npm/vue@([0-9][0-9.a-z_\\-]+)/dist/vue.(global|common).js"
+   ],
+   "deep": [
+    "Vue.version = '([0-9][0-9.a-z_\\-]+)';",
+    "'([0-9][0-9.a-z_\\-]+)'[^\\n]{0,8000}Vue compiler",
+    "const version[ ]*=[ ]*\"([0-9][0-9.a-z_\\-]+)\";[\\s]*/\\*\\*[\\s]*\\* SSR utils for \\\\@vue/server-renderer",
+    "\\.__vue_app__=.{0,8000}?const [a-z]+=\"([0-9][0-9.a-z_\\-]+)\",",
+    "let [A-Za-z]+=\"([0-9][0-9.a-z_\\-]+)\",..=\"undefined\"!=typeof window&&window.trustedTypes;if\\(..\\)try\\{.=..\\.createPolicy\\(\"vue\",",
+    "isCustomElement.{1,5}?compilerOptions.{0,500}exposeProxy.{0,700}\"([0-9][0-9.a-z_\\-]+)\"",
+    "\"([0-9][0-9.a-z_\\-]+)\"[\\s\\S]{0,150}\\.createPolicy\\(\"vue\"",
+    "devtoolsFormatters[\\s\\S]{50,180}\"([0-9][0-9.a-z_\\-]+)\"[\\s\\S]{50,180}\\.createElement\\(\"template\"\\)"
+   ],
+   "replace": [],
+   "filename": [
+    "vue-([0-9][0-9.a-z_\\-]+)(\\.min)?\\.js"
+   ],
+   "hashes": {},
+   "npm": "vue",
+   "osv": true
+  },
+  "zrender": {
+   "banner": [],
+   "deep": [
+    "ssrDataGetter = getter;[\\s]+\\}[\\s]+var version = '([0-9][0-9.a-z_\\-]+)';[\\s]+",
+    "painterCtors\\[name\\] = Ctor;[\\s]+\\}[\\s]+var version = '([0-9][0-9.a-z_\\-]+)';[\\s]+",
+    ".\\.util=[a-zA-Z_]+,.\\.vector=[a-zA-Z_]+,.\\.version=['\"]([0-9][0-9.a-z_\\-]+)['\"],Object"
+   ],
+   "replace": [],
+   "filename": [
+    "zrender[-.]([0-9][0-9.a-z_\\-]+)(.min)?.js"
+   ],
+   "hashes": {},
+   "npm": "zrender",
+   "osv": true
+  }
+ }
+}

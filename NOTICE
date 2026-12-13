@@ -14,6 +14,9 @@ The test fixtures (tests/fixtures) include data from outside sources, kept so th
   (https://github.com/anchore/grype) for public images, which repeats advisory text from the US National
   Vulnerability Database (public domain), the GitHub Advisory Database (CC-BY-4.0), Red Hat security data
   (CC-BY-4.0), and the Debian and Ubuntu security trackers.
+src/oss_intake/data/jslibs.json is derived from retire.js (https://github.com/RetireJS/retire.js), its library
+patterns, hashes and version ranges, at the commit the file records. retire.js is Copyright 2018 Erlend Oftedal and
+licensed under the Apache License, Version 2.0; scripts/refresh_jslibs.py rebuilds the file from it.
 src/oss_intake/cvss.py follows the CVSS v3.1 specification by FIRST (https://www.first.org/cvss/), including its
 Appendix A rounding function. CVSS is a trademark of FIRST.
 Data fetched at run time is listed, with its terms, in docs/guide.md ("Data sources and their terms").
