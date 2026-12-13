@@ -5,6 +5,16 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- An image whose OS release is end of life (Trivy's `EOSL`) gets a warning at the top of the report: its vendor
+  publishes no more fixes.
+
+### Changed
+
+- Bioconductor packages in an `renv.lock` get their own warning: not checked, because OSV publishes no
+  Bioconductor advisories yet.
+
 ## [0.25.0] - 2026-12-13
 
 Browser extensions across many machines, from osquery: Chrome, Edge and Brave (with their beta, dev and canary

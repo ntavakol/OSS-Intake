@@ -135,6 +135,8 @@ def _parse(report: dict) -> tuple[list[Finding], dict]:
         "artifact": report.get("ArtifactName"),
         "created_at": report.get("CreatedAt"),
         "os": f"{os_info.get('Family', '')} {os_info.get('Name', '')}".strip() or None,
+        # True when Trivy's data no longer supports this OS release (its OS.EOSL: no more vendor fixes).
+        "os_eosl": os_info.get("EOSL") is True,
         # OCI image config 'created': when the image was built. Fallback release date for lag.
         "image_created": (meta.get("ImageConfig") or {}).get("created"),
         "repo_digests": meta.get("RepoDigests") or [],
