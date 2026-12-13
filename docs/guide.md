@@ -390,9 +390,10 @@ Each extension is reported with:
   [Data sources](#data-sources-and-their-terms)): by the file's name (`jquery-3.4.1.min.js`), by the banner
   comment in the first 2 KB of a `.js` file (`/*! jQuery v3.4.1 ...`), or by the file's exact content (SHA-1).
   Each library found is looked up in OSV by its npm package name and its findings are counted against the
-  extension, under the file; the few libraries retire.js knows that OSV cannot be asked about (no GitHub advisory
-  for them in retire.js's data, or no npm name) are checked against retire.js's own version ranges, which needs no
-  network. Offline, the libraries are listed but not looked up in OSV. A minified `.js` file that names no known
+  extension, under the file. retire.js's own version ranges add what OSV cannot give: every advisory for the few
+  libraries OSV cannot be asked about (no GitHub advisory for them in retire.js's data, or no npm name), and for
+  the others, the advisories with no GitHub advisory ID. A row that shares a CVE with an OSV advisory is merged
+  with it. The ranges need no network. Offline, the libraries are listed but not looked up in OSV. A minified `.js` file that names no known
   library and starts with no comment is flagged: its banner may have been removed when it was minified, or it
   bundles several libraries, so a library in it is not seen. The report lists those files, and a warning suggests
   `--deep-js`, which reads them with retire.js's patterns for minified code. Some of those patterns take time that
@@ -927,7 +928,7 @@ repository could add or hide exploit evidence, though never a vulnerability.
 | [VS Code Marketplace removal list](https://github.com/microsoft/vsmarketplace) * | Removed extensions | See the repository |
 | [JetBrains Marketplace](https://plugins.jetbrains.com) | JetBrains plugin metadata, `--jetbrains-plugin` downloads | The JetBrains Marketplace Agreement |
 | [Open VSX](https://open-vsx.org) | Extension metadata, `--extension` downloads | The Eclipse Foundation's Open VSX terms |
-| [retire.js](https://github.com/RetireJS/retire.js) (bundled, not fetched) | Recognising JavaScript libraries copied into extensions; version ranges for the few OSV cannot be asked about | Apache-2.0; `src/oss_intake/data/jslibs.json` records the commit, and `scripts/refresh_jslibs.py` rebuilds it |
+| [retire.js](https://github.com/RetireJS/retire.js) (bundled, not fetched) | Recognising JavaScript libraries copied into extensions; version ranges for the advisories OSV cannot give | Apache-2.0; `src/oss_intake/data/jslibs.json` records the commit, and `scripts/refresh_jslibs.py` rebuilds it |
 
 The test fixtures shipped in the source package include advisory records from the GitHub Advisory Database
 (CC-BY-4.0) and real Trivy and Grype output with advisory text from NVD, GitHub, Red Hat, Debian and Ubuntu;

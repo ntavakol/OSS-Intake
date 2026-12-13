@@ -12,7 +12,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - JavaScript libraries copied into browser and VS Code extensions as plain files (such as `jquery.min.js`) are
   recognised with retire.js's patterns (bundled; Apache-2.0): by file name, by the banner comment in a script's
   first 2 KB, or by exact content. Each is looked up in OSV by its npm name and counted against its extension;
-  the few OSV cannot be asked about are checked against retire.js's own version ranges. A minified browser
+  retire.js's own version ranges add the advisories OSV cannot give (those with no GitHub advisory ID, and every
+  advisory for the few libraries OSV cannot be asked about). A minified browser
   extension script with no banner that matches no known library is flagged, with a warning.
 - `--deep-js` (browser extensions): read the flagged files with retire.js's patterns for minified code, each in a
   worker process stopped after `--deep-js-timeout` seconds (default 60), with progress on stderr.

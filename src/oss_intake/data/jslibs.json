@@ -66,7 +66,118 @@
    "filename": [],
    "hashes": {},
    "npm": "dompurify",
-   "osv": true
+   "osv": true,
+   "vulnerabilities": [
+    {
+     "below": "0.6.1",
+     "severity": "medium",
+     "identifiers": {
+      "retid": "24"
+     },
+     "info": [
+      "https://github.com/cure53/DOMPurify/releases/tag/0.6.1"
+     ]
+    },
+    {
+     "below": "0.8.6",
+     "severity": "medium",
+     "identifiers": {
+      "retid": "25"
+     },
+     "info": [
+      "https://github.com/cure53/DOMPurify/releases/tag/0.8.6"
+     ]
+    },
+    {
+     "below": "0.8.9",
+     "severity": "low",
+     "identifiers": {
+      "summary": "safari UXSS",
+      "retid": "26"
+     },
+     "info": [
+      "https://github.com/cure53/DOMPurify/releases/tag/0.8.9",
+      "https://lists.ruhr-uni-bochum.de/pipermail/dompurify-security/2017-May/000006.html"
+     ]
+    },
+    {
+     "below": "0.9.0",
+     "severity": "low",
+     "identifiers": {
+      "summary": "safari UXSS",
+      "retid": "27"
+     },
+     "info": [
+      "https://github.com/cure53/DOMPurify/releases/tag/0.9.0"
+     ]
+    },
+    {
+     "below": "2.0.16",
+     "severity": "low",
+     "identifiers": {
+      "summary": "Fixed an mXSS-based bypass caused by nested forms inside MathML",
+      "retid": "28"
+     },
+     "info": [
+      "https://github.com/cure53/DOMPurify/releases"
+     ]
+    },
+    {
+     "below": "2.1.1",
+     "severity": "low",
+     "identifiers": {
+      "summary": "Fixed several possible mXSS patterns, thanks @hackvertor",
+      "retid": "30"
+     },
+     "info": [
+      "https://github.com/cure53/DOMPurify/releases"
+     ]
+    },
+    {
+     "below": "2.2.0",
+     "severity": "low",
+     "identifiers": {
+      "summary": "Fix a possible XSS in Chrome that is hidden behind #enable-experimental-web-platform-features",
+      "retid": "31"
+     },
+     "info": [
+      "https://github.com/cure53/DOMPurify/releases"
+     ]
+    },
+    {
+     "below": "2.2.2",
+     "severity": "low",
+     "identifiers": {
+      "summary": "Fixed an mXSS bypass dropped on us publicly via",
+      "retid": "32"
+     },
+     "info": [
+      "https://github.com/cure53/DOMPurify/releases"
+     ]
+    },
+    {
+     "below": "2.2.3",
+     "severity": "low",
+     "identifiers": {
+      "summary": "Fixed an mXSS issue reported",
+      "retid": "33"
+     },
+     "info": [
+      "https://github.com/cure53/DOMPurify/releases"
+     ]
+    },
+    {
+     "below": "2.2.4",
+     "severity": "low",
+     "identifiers": {
+      "summary": "Fixed a new MathML-based bypass submitted by PewGrand. Fixed a new SVG-related bypass submitted by SecurityMB",
+      "retid": "34"
+     },
+     "info": [
+      "https://github.com/cure53/DOMPurify/releases"
+     ]
+    }
+   ]
   },
   "DWR": {
    "banner": [],
@@ -201,7 +312,99 @@
    ],
    "hashes": {},
    "npm": "yui",
-   "osv": true
+   "osv": true,
+   "vulnerabilities": [
+    {
+     "atOrAbove": "2.4.0",
+     "below": "2.8.2",
+     "severity": "medium",
+     "identifiers": {
+      "CVE": [
+       "CVE-2010-4207"
+      ]
+     },
+     "info": [
+      "http://www.cvedetails.com/cve/CVE-2010-4207/"
+     ]
+    },
+    {
+     "atOrAbove": "2.5.0",
+     "below": "2.8.2",
+     "severity": "medium",
+     "identifiers": {
+      "CVE": [
+       "CVE-2010-4208"
+      ]
+     },
+     "info": [
+      "http://www.cvedetails.com/cve/CVE-2010-4208/"
+     ]
+    },
+    {
+     "atOrAbove": "2.8.0",
+     "below": "2.8.2",
+     "severity": "medium",
+     "identifiers": {
+      "CVE": [
+       "CVE-2010-4209"
+      ]
+     },
+     "info": [
+      "http://www.cvedetails.com/cve/CVE-2010-4209/"
+     ]
+    },
+    {
+     "below": "2.9.0",
+     "severity": "medium",
+     "identifiers": {
+      "CVE": [
+       "CVE-2010-4710"
+      ]
+     },
+     "info": [
+      "http://www.cvedetails.com/cve/CVE-2010-4710/"
+     ]
+    },
+    {
+     "atOrAbove": "2.4.0",
+     "below": "2.9.1",
+     "severity": "medium",
+     "identifiers": {
+      "CVE": [
+       "CVE-2012-5881"
+      ]
+     },
+     "info": [
+      "http://www.cvedetails.com/cve/CVE-2012-5881/"
+     ]
+    },
+    {
+     "atOrAbove": "2.5.0",
+     "below": "2.9.1",
+     "severity": "medium",
+     "identifiers": {
+      "CVE": [
+       "CVE-2012-5882"
+      ]
+     },
+     "info": [
+      "http://www.cvedetails.com/cve/CVE-2012-5882/"
+     ]
+    },
+    {
+     "atOrAbove": "2.8.0",
+     "below": "2.9.1",
+     "severity": "medium",
+     "identifiers": {
+      "CVE": [
+       "CVE-2012-5883"
+      ]
+     },
+     "info": [
+      "http://www.cvedetails.com/cve/CVE-2012-5883/"
+     ]
+    }
+   ]
   },
   "alpinejs": {
    "banner": [],
@@ -229,7 +432,92 @@
    ],
    "hashes": {},
    "npm": "angular",
-   "osv": true
+   "osv": true,
+   "vulnerabilities": [
+    {
+     "atOrAbove": "1.0.0",
+     "below": "1.2.30",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "The attribute usemap can be used as a security exploit",
+      "retid": "50"
+     },
+     "info": [
+      "https://github.com/angular/angular.js/blob/master/CHANGELOG.md#1230-patronal-resurrection-2016-07-21"
+     ]
+    },
+    {
+     "atOrAbove": "1.3.0",
+     "below": "1.5.0-rc2",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "The attribute usemap can be used as a security exploit",
+      "retid": "49"
+     },
+     "info": [
+      "https://github.com/angular/angular.js/blob/master/CHANGELOG.md#1230-patronal-resurrection-2016-07-21"
+     ]
+    },
+    {
+     "below": "1.6.3",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "DOS in $sanitize",
+      "retid": "52"
+     },
+     "info": [
+      "https://github.com/angular/angular.js/blob/master/CHANGELOG.md",
+      "https://github.com/angular/angular.js/pull/15699"
+     ]
+    },
+    {
+     "below": "1.6.3",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "Universal CSP bypass via add-on in Firefox",
+      "retid": "51"
+     },
+     "info": [
+      "http://pastebin.com/raw/kGrdaypP",
+      "https://github.com/mozilla/addons-linter/issues/1000#issuecomment-282083435"
+     ]
+    },
+    {
+     "below": "1.6.5",
+     "severity": "low",
+     "identifiers": {
+      "summary": "XSS in $sanitize in Safari/Firefox",
+      "retid": "53"
+     },
+     "info": [
+      "https://github.com/angular/angular.js/commit/8f31f1ff43b673a24f84422d5c13d6312b2c4d94"
+     ]
+    },
+    {
+     "atOrAbove": "1.5.0",
+     "below": "1.6.9",
+     "severity": "low",
+     "identifiers": {
+      "summary": "XSS through SVG if enableSvg is set",
+      "retid": "48"
+     },
+     "info": [
+      "https://github.com/angular/angular.js/blob/master/CHANGELOG.md#169-fiery-basilisk-2018-02-02",
+      "https://vulnerabledoma.in/ngSanitize1.6.8_bypass.html"
+     ]
+    },
+    {
+     "below": "1.999",
+     "severity": "low",
+     "identifiers": {
+      "summary": "End-of-Life: Long term support for AngularJS has been discontinued as of December 31, 2021",
+      "retid": "54"
+     },
+     "info": [
+      "https://docs.angularjs.org/misc/version-support-status"
+     ]
+    }
+   ]
   },
   "axios": {
    "banner": [
@@ -246,7 +534,19 @@
    ],
    "hashes": {},
    "npm": "axios",
-   "osv": true
+   "osv": true,
+   "vulnerabilities": [
+    {
+     "below": "1.6.8",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "Versions before 1.6.8 depends on follow-redirects before 1.15.6 which could leak the proxy authentication credentials"
+     },
+     "info": [
+      "https://github.com/axios/axios/pull/6300"
+     ]
+    }
+   ]
   },
   "backbone.js": {
    "banner": [
@@ -290,7 +590,31 @@
    ],
    "hashes": {},
    "npm": "bootstrap",
-   "osv": true
+   "osv": true,
+   "vulnerabilities": [
+    {
+     "below": "2.1.0",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "cross-site scripting vulnerability",
+      "issue": "3421"
+     },
+     "info": [
+      "https://github.com/twbs/bootstrap/pull/3421"
+     ]
+    },
+    {
+     "below": "3.999.999",
+     "severity": "low",
+     "identifiers": {
+      "summary": "Bootstrap before 4.0.0 is end-of-life and no longer maintained.",
+      "retid": "72"
+     },
+     "info": [
+      "https://github.com/twbs/bootstrap/issues/20631"
+     ]
+    }
+   ]
   },
   "bootstrap-select": {
    "banner": [
@@ -342,7 +666,181 @@
    ],
    "hashes": {},
    "npm": "ckeditor",
-   "osv": true
+   "osv": true,
+   "vulnerabilities": [
+    {
+     "below": "4.4.3",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "XSS",
+      "retid": "13"
+     },
+     "info": [
+      "https://github.com/ckeditor/ckeditor-dev/blob/master/CHANGES.md#ckeditor-443"
+     ]
+    },
+    {
+     "below": "4.4.6",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "XSS",
+      "retid": "14"
+     },
+     "info": [
+      "https://github.com/ckeditor/ckeditor-dev/blob/master/CHANGES.md#ckeditor-446"
+     ]
+    },
+    {
+     "below": "4.4.8",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "XSS",
+      "retid": "15"
+     },
+     "info": [
+      "https://github.com/ckeditor/ckeditor-dev/blob/master/CHANGES.md#ckeditor-448"
+     ]
+    },
+    {
+     "below": "4.5.11",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "XSS",
+      "retid": "16"
+     },
+     "info": [
+      "https://github.com/ckeditor/ckeditor-dev/blob/master/CHANGES.md#ckeditor-4511"
+     ]
+    },
+    {
+     "atOrAbove": "4.5.11",
+     "below": "4.9.2",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "XSS if the enhanced image plugin is installed",
+      "retid": "17"
+     },
+     "info": [
+      "https://ckeditor.com/blog/CKEditor-4.9.2-with-a-security-patch-released/",
+      "https://ckeditor.com/cke4/release-notes"
+     ]
+    },
+    {
+     "below": "4.14.0",
+     "severity": "low",
+     "identifiers": {
+      "summary": "XSS",
+      "retid": "20"
+     },
+     "info": [
+      "https://github.com/ckeditor/ckeditor4/blob/major/CHANGES.md#ckeditor-414"
+     ]
+    },
+    {
+     "below": "4.15.1",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "XSS-type attack inside CKEditor 4 by persuading a victim to paste a specially crafted HTML code into the Color Button dialog",
+      "retid": "19"
+     },
+     "info": [
+      "https://github.com/ckeditor/ckeditor4/blob/major/CHANGES.md#ckeditor-4151"
+     ]
+    },
+    {
+     "below": "4.16.0",
+     "severity": "low",
+     "identifiers": {
+      "summary": "ReDoS vulnerability in Autolink plugin and Advanced Tab for Dialogs plugin",
+      "retid": "21"
+     },
+     "info": [
+      "https://ckeditor.com/cke4/release/CKEditor-4.16.0"
+     ]
+    },
+    {
+     "below": "4.16.2",
+     "severity": "low",
+     "identifiers": {
+      "summary": "XSS vulnerability in the Widget plugin",
+      "CVE": [
+       "CVE-2021-32808"
+      ]
+     },
+     "info": [
+      "https://github.com/ckeditor/ckeditor4/security/advisories/GHSA-6226-h7ff-ch6c"
+     ]
+    },
+    {
+     "below": "4.16.2",
+     "severity": "low",
+     "identifiers": {
+      "summary": "XSS vulnerability in the Clipboard plugin",
+      "CVE": [
+       "CVE-2021-32809"
+      ]
+     },
+     "info": [
+      "https://github.com/ckeditor/ckeditor4/security/advisories/GHSA-7889-rm5j-hpgg"
+     ]
+    },
+    {
+     "below": "4.16.2",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "XSS vulnerability in the Fake Objects plugin",
+      "CVE": [
+       "CVE-2021-37695"
+      ]
+     },
+     "info": [
+      "https://github.com/ckeditor/ckeditor4/security/advisories/GHSA-m94c-37g6-cjhc"
+     ]
+    },
+    {
+     "below": "4.17.0",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "XSS vulnerabilities in the core module",
+      "CVE": [
+       "CVE-2021-41164",
+       "CVE-2021-41165"
+      ]
+     },
+     "info": [
+      "https://github.com/ckeditor/ckeditor4/security/advisories/GHSA-7h26-63m7-qhf2",
+      "https://github.com/ckeditor/ckeditor4/security/advisories/GHSA-pvmx-g8h5-cprj"
+     ]
+    },
+    {
+     "below": "4.18.0",
+     "severity": "low",
+     "identifiers": {
+      "summary": "Inject malformed URL to bypass content sanitization for XSS",
+      "CVE": [
+       "CVE-2022-24728"
+      ]
+     },
+     "info": [
+      "https://github.com/ckeditor/ckeditor4/security/advisories/GHSA-f6rf-9m92-x2hh"
+     ]
+    },
+    {
+     "below": "4.21.0",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "cross-site scripting vulnerability has been discovered affecting Iframe Dialog and Media Embed packages. The vulnerability may trigger a JavaScript code",
+      "CVE": [
+       "CVE-2023-28439"
+      ]
+     },
+     "info": [
+      "https://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2023-28439",
+      "https://github.com/ckeditor/ckeditor4/security/advisories/GHSA-vh5c-xwqv-cv9g",
+      "https://nvd.nist.gov/vuln/detail/CVE-2023-28439"
+     ]
+    }
+   ]
   },
   "ckeditor5": {
    "banner": [],
@@ -356,7 +854,62 @@
    ],
    "hashes": {},
    "npm": "ckeditor5",
-   "osv": true
+   "osv": true,
+   "vulnerabilities": [
+    {
+     "below": "10.0.1",
+     "severity": "low",
+     "identifiers": {
+      "summary": "XSS in the link package",
+      "CVE": [
+       "CVE-2018-11093"
+      ]
+     },
+     "info": [
+      "https://ckeditor.com/blog/CKEditor-5-v10.0.1-released/"
+     ]
+    },
+    {
+     "below": "25.0.0",
+     "severity": "low",
+     "identifiers": {
+      "summary": "ReDos in several packages",
+      "CVE": [
+       "CVE-2021-21254"
+      ]
+     },
+     "info": [
+      "https://github.com/ckeditor/ckeditor5/security/advisories/GHSA-hgmg-hhc8-g5wr"
+     ]
+    },
+    {
+     "below": "27.0.0",
+     "severity": "low",
+     "identifiers": {
+      "summary": "ReDos in several packages",
+      "CVE": [
+       "CVE-2021-21391"
+      ]
+     },
+     "info": [
+      "https://github.com/ckeditor/ckeditor5/security/advisories/GHSA-3rh3-wfr4-76mj"
+     ]
+    },
+    {
+     "below": "35.0.0",
+     "severity": "low",
+     "identifiers": {
+      "summary": "security fix for the Markdown GFM, HTML support and HTML embed packages",
+      "CVE": [
+       "CVE-2022-31175"
+      ]
+     },
+     "info": [
+      "https://github.com/ckeditor/ckeditor5/compare/v34.2.0...v35.0.0",
+      "https://github.com/ckeditor/ckeditor5/security/advisories/GHSA-42wq-rch8-6f6j"
+     ]
+    }
+   ]
   },
   "d3": {
    "banner": [
@@ -399,7 +952,22 @@
     "d569ce9efb7edaedaec8ca9491aab0c656f7c8f0": "1.0.0"
    },
    "npm": "dojo",
-   "osv": true
+   "osv": true,
+   "vulnerabilities": [
+    {
+     "below": "1.4.2",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "Cross-site scripting (XSS) vulnerability in dijit/tests/_testCommon.js in Dojo Toolkit SDK before 1.4.2 allows remote attackers to inject arbitrary web script or HTML via the theme parameter, as demonstrated by an attack against dijit/tests/form/test_Button.html",
+      "CVE": [
+       "CVE-2010-2275"
+      ]
+     },
+     "info": [
+      "http://www.cvedetails.com/cve/CVE-2010-2275/"
+     ]
+    }
+   ]
   },
   "easyXDM": {
    "banner": [
@@ -910,7 +1478,44 @@
    "filename": [],
    "hashes": {},
    "npm": "froala-editor",
-   "osv": true
+   "osv": true,
+   "vulnerabilities": [
+    {
+     "below": "3.2.2",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "Security issue: XSS via pasted content",
+      "issue": "3880"
+     },
+     "info": [
+      "https://froala.com/wysiwyg-editor/changelog/#3.2.2"
+     ]
+    },
+    {
+     "below": "3.2.2",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "XSS Issue In Link Insertion",
+      "issue": "3270"
+     },
+     "info": [
+      "https://github.com/froala/wysiwyg-editor/issues/3270"
+     ]
+    },
+    {
+     "below": "3.2.7",
+     "severity": "high",
+     "identifiers": {
+      "summary": "Froala WYSIWYG Editor 3.2.6-1 is affected by XSS due to a namespace confusion during parsing.",
+      "CVE": [
+       "CVE-2021-28114"
+      ]
+     },
+     "info": [
+      "https://bishopfox.com/blog/froala-editor-v3-2-6-advisory"
+     ]
+    }
+   ]
   },
   "gsap": {
    "banner": [
@@ -947,7 +1552,44 @@
    ],
    "hashes": {},
    "npm": "handlebars",
-   "osv": true
+   "osv": true,
+   "vulnerabilities": [
+    {
+     "below": "1.0.0.beta.3",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "poorly sanitized input passed to eval()",
+      "issue": "68"
+     },
+     "info": [
+      "https://github.com/wycats/handlebars.js/pull/68"
+     ]
+    },
+    {
+     "atOrAbove": "4.0.0",
+     "below": "4.0.13",
+     "severity": "high",
+     "identifiers": {
+      "summary": "A prototype pollution vulnerability in handlebars is exploitable if an attacker can control the template",
+      "retid": "43"
+     },
+     "info": [
+      "https://github.com/wycats/handlebars.js/commit/7372d4e9dffc9d70c09671aa28b9392a1577fd86",
+      "https://snyk.io/vuln/SNYK-JS-HANDLEBARS-173692"
+     ]
+    },
+    {
+     "below": "4.6.0",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "Denial of service",
+      "issue": "1633"
+     },
+     "info": [
+      "https://github.com/handlebars-lang/handlebars.js/pull/1633"
+     ]
+    }
+   ]
   },
   "highcharts": {
    "banner": [],
@@ -986,7 +1628,37 @@
    "filename": [],
    "hashes": {},
    "npm": "jplayer",
-   "osv": true
+   "osv": true,
+   "vulnerabilities": [
+    {
+     "below": "2.2.20",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "XSS vulnerabilities in actionscript/Jplayer.as in the Flash SWF component",
+      "CVE": [
+       "CVE-2013-1942"
+      ]
+     },
+     "info": [
+      "http://jplayer.org/latest/release-notes/",
+      "https://nvd.nist.gov/vuln/detail/CVE-2013-1942"
+     ]
+    },
+    {
+     "below": "2.3.1",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "XSS vulnerability in actionscript/Jplayer.as in the Flash SWF component",
+      "CVE": [
+       "CVE-2013-2023"
+      ]
+     },
+     "info": [
+      "http://jplayer.org/latest/release-notes/",
+      "https://nvd.nist.gov/vuln/detail/CVE-2013-2023"
+     ]
+    }
+   ]
   },
   "jquery": {
    "banner": [
@@ -1015,7 +1687,47 @@
    ],
    "hashes": {},
    "npm": "jquery",
-   "osv": true
+   "osv": true,
+   "vulnerabilities": [
+    {
+     "atOrAbove": "1.8.0",
+     "below": "2.2.0",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "parseHTML() executes scripts in event handlers",
+      "issue": "11974"
+     },
+     "info": [
+      "http://research.insecurelabs.org/jquery/test/",
+      "https://bugs.jquery.com/ticket/11974"
+     ]
+    },
+    {
+     "below": "2.999.999",
+     "severity": "low",
+     "identifiers": {
+      "summary": "jQuery 1.x and 2.x are End-of-Life and no longer receiving security updates",
+      "retid": "73",
+      "issue": "162"
+     },
+     "info": [
+      "https://github.com/jquery/jquery.com/issues/162"
+     ]
+    },
+    {
+     "atOrAbove": "2.2.2",
+     "below": "3.0.0",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "parseHTML() executes scripts in event handlers",
+      "issue": "11974"
+     },
+     "info": [
+      "http://research.insecurelabs.org/jquery/test/",
+      "https://bugs.jquery.com/ticket/11974"
+     ]
+    }
+   ]
   },
   "jquery-deparam": {
    "banner": [],
@@ -1088,7 +1800,62 @@
    ],
    "hashes": {},
    "npm": "jquery-mobile",
-   "osv": true
+   "osv": true,
+   "vulnerabilities": [
+    {
+     "below": "1.0.1",
+     "severity": "high",
+     "identifiers": {},
+     "info": [
+      "http://osvdb.org/show/osvdb/94317"
+     ]
+    },
+    {
+     "below": "1.0RC2",
+     "severity": "high",
+     "identifiers": {},
+     "info": [
+      "http://osvdb.org/show/osvdb/94316",
+      "http://osvdb.org/show/osvdb/94560",
+      "http://osvdb.org/show/osvdb/94561"
+     ]
+    },
+    {
+     "below": "1.1.2",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "location.href cross-site scripting",
+      "issue": "4787"
+     },
+     "info": [
+      "http://jquerymobile.com/changelog/1.1.2/",
+      "http://jquerymobile.com/changelog/1.2.0/",
+      "https://github.com/jquery/jquery-mobile/issues/4787"
+     ]
+    },
+    {
+     "below": "1.2.0",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "location.href cross-site scripting",
+      "issue": "4787"
+     },
+     "info": [
+      "http://jquerymobile.com/changelog/1.2.0/",
+      "https://github.com/jquery/jquery-mobile/issues/4787"
+     ]
+    },
+    {
+     "below": "1.3.0",
+     "severity": "high",
+     "identifiers": {
+      "summary": "Endpoint that reflect user input leads to cross site scripting"
+     },
+     "info": [
+      "https://gist.github.com/jupenur/e5d0c6f9b58aa81860bf74e010cf1685"
+     ]
+    }
+   ]
   },
   "jquery-ui": {
    "banner": [
@@ -1156,7 +1923,19 @@
    ],
    "hashes": {},
    "npm": "jquery-validation",
-   "osv": true
+   "osv": true,
+   "vulnerabilities": [
+    {
+     "below": "1.20.0",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "Potential XSS via showLabel"
+     },
+     "info": [
+      "https://github.com/jquery-validation/jquery-validation/blob/master/changelog.md#1200--2023-10-10"
+     ]
+    }
+   ]
   },
   "jquery.datatables": {
    "banner": [
@@ -1172,7 +1951,59 @@
    ],
    "hashes": {},
    "npm": "datatables.net",
-   "osv": true
+   "osv": true,
+   "vulnerabilities": [
+    {
+     "below": "1.10.10",
+     "severity": "high",
+     "identifiers": {
+      "summary": "XSS",
+      "CVE": [
+       "CVE-2015-6584"
+      ]
+     },
+     "info": [
+      "https://github.com/DataTables/DataTablesSrc/commit/ccf86dc5982bd8e16d",
+      "https://github.com/advisories/GHSA-4mv4-gmmf-q382",
+      "https://www.invicti.com/web-applications-advisories/cve-2015-6384-xss-vulnerability-identified-in-datatables/"
+     ]
+    },
+    {
+     "below": "1.10.22",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "prototype pollution",
+      "retid": "4"
+     },
+     "info": [
+      "https://cdn.datatables.net/1.10.22/"
+     ]
+    },
+    {
+     "below": "1.10.23",
+     "severity": "high",
+     "identifiers": {
+      "summary": "prototype pollution",
+      "retid": "3"
+     },
+     "info": [
+      "https://cdn.datatables.net/1.10.23/",
+      "https://github.com/DataTables/DataTablesSrc/commit/a51cbe99fd3d02aa5582f97d4af1615d11a1ea03"
+     ]
+    },
+    {
+     "below": "1.11.3",
+     "severity": "low",
+     "identifiers": {
+      "summary": "possible XSS",
+      "retid": "2"
+     },
+     "info": [
+      "https://cdn.datatables.net/1.11.3/",
+      "https://github.com/DataTables/Dist-DataTables/commit/59a8d3f8a3c1138ab08704e783bc52bfe88d7c9b"
+     ]
+    }
+   ]
   },
   "jquery.prettyPhoto": {
    "banner": [
@@ -1279,7 +2110,61 @@
    ],
    "hashes": {},
    "npm": "markdown-it",
-   "osv": true
+   "osv": true,
+   "vulnerabilities": [
+    {
+     "below": "4.1.0",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "Cross-site Scripting (XSS)",
+      "CVE": [
+       "CVE-2015-3295"
+      ]
+     },
+     "info": [
+      "https://cve.mitre.org/cgi-bin/cvename.cgi?name=2015-3295",
+      "https://github.com/markdown-it/markdown-it/blob/master/CHANGELOG.md",
+      "https://security.snyk.io/vuln/npm:markdown-it:20160912"
+     ]
+    },
+    {
+     "atOrAbove": "4.0.0",
+     "below": "4.3.1",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "Cross-site Scripting (XSS)",
+      "retid": "7"
+     },
+     "info": [
+      "https://github.com/markdown-it/markdown-it/blob/master/CHANGELOG.md",
+      "https://security.snyk.io/vuln/npm:markdown-it:20150702"
+     ]
+    },
+    {
+     "below": "10.0.0",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "Regular Expression Denial of Service (ReDoS)",
+      "retid": "6"
+     },
+     "info": [
+      "https://github.com/markdown-it/markdown-it/blob/master/CHANGELOG.md",
+      "https://security.snyk.io/vuln/SNYK-JS-MARKDOWNIT-459438"
+     ]
+    },
+    {
+     "below": "13.0.2",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "Fixed crash/infinite loop caused by linkify inline rule",
+      "issue": "957"
+     },
+     "info": [
+      "https://github.com/markdown-it/markdown-it/issues/957",
+      "https://github.com/markdown-it/markdown-it/compare/13.0.1...13.0.2"
+     ]
+    }
+   ]
   },
   "marked": {
    "banner": [],
@@ -1327,7 +2212,20 @@
    ],
    "hashes": {},
    "npm": "moment",
-   "osv": true
+   "osv": true,
+   "vulnerabilities": [
+    {
+     "below": "2.15.2",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "Regular Expression Denial of Service (ReDoS)",
+      "retid": "22"
+     },
+     "info": [
+      "https://security.snyk.io/vuln/npm:moment:20161019"
+     ]
+    }
+   ]
   },
   "mootools": {
    "banner": [],
@@ -1356,7 +2254,20 @@
    ],
    "hashes": {},
    "npm": "mustache",
-   "osv": true
+   "osv": true,
+   "vulnerabilities": [
+    {
+     "below": "0.3.1",
+     "severity": "high",
+     "identifiers": {
+      "summary": "execution of arbitrary javascript",
+      "bug": "112"
+     },
+     "info": [
+      "https://github.com/janl/mustache.js/issues/112"
+     ]
+    }
+   ]
   },
   "nextjs": {
    "banner": [],
@@ -1438,7 +2349,103 @@
    ],
    "hashes": {},
    "npm": "plupload",
-   "osv": true
+   "osv": true,
+   "vulnerabilities": [
+    {
+     "below": "1.5.4",
+     "severity": "medium",
+     "identifiers": {
+      "CVE": [
+       "CVE-2012-2401"
+      ]
+     },
+     "info": [
+      "http://www.cvedetails.com/cve/CVE-2012-2401/"
+     ]
+    },
+    {
+     "below": "1.5.5",
+     "severity": "medium",
+     "identifiers": {
+      "CVE": [
+       "CVE-2013-0237"
+      ]
+     },
+     "info": [
+      "http://www.cvedetails.com/cve/CVE-2013-0237/"
+     ]
+    },
+    {
+     "below": "2.1.9",
+     "severity": "medium",
+     "identifiers": {
+      "CVE": [
+       "CVE-2016-4566"
+      ]
+     },
+     "info": [
+      "https://github.com/moxiecode/plupload/releases"
+     ]
+    },
+    {
+     "below": "2.3.7",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "Fixed security vulnerability by adding die calls to all php files to prevent them from being executed unless modified.",
+      "retid": "35"
+     },
+     "info": [
+      "https://github.com/moxiecode/plupload/releases/tag/v2.3.7"
+     ]
+    },
+    {
+     "below": "2.3.8",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "Fixed a potential security issue with not entity encoding the file names in the html in the queue/ui widgets.",
+      "retid": "38"
+     },
+     "info": [
+      "https://github.com/moxiecode/plupload/releases/tag/v2.3.8"
+     ]
+    },
+    {
+     "atOrAbove": "3.0.0",
+     "below": "3.1.3",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "Fixed security vulnerability by adding die calls to all php files to prevent them from being executed unless modified.",
+      "retid": "36"
+     },
+     "info": [
+      "https://github.com/moxiecode/plupload/releases/tag/v3.1.3"
+     ]
+    },
+    {
+     "atOrAbove": "3.0.0",
+     "below": "3.1.4",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "Fixed a potential security issue with not entity encoding the file names in the html in the queue/ui widgets.",
+      "retid": "37"
+     },
+     "info": [
+      "https://github.com/moxiecode/plupload/releases/tag/v3.1.4"
+     ]
+    },
+    {
+     "atOrAbove": "3.0.0",
+     "below": "3.1.5",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "Fixed another case of html entities not being encoded that could be exploded by uploading a file name with html in it.",
+      "retid": "41"
+     },
+     "info": [
+      "https://github.com/moxiecode/plupload/releases/tag/v3.1.5"
+     ]
+    }
+   ]
   },
   "preact": {
    "banner": [],
@@ -1550,7 +2557,84 @@
    "filename": [],
    "hashes": {},
    "npm": "react",
-   "osv": true
+   "osv": true,
+   "vulnerabilities": [
+    {
+     "atOrAbove": "16.0.0",
+     "below": "16.0.1",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "potential XSS vulnerability when the attacker controls an attribute name",
+      "CVE": [
+       "CVE-2018-6341"
+      ]
+     },
+     "info": [
+      "https://github.com/facebook/react/blob/master/CHANGELOG.md",
+      "https://reactjs.org/blog/2018/08/01/react-v-16-4-2.html"
+     ]
+    },
+    {
+     "atOrAbove": "16.1.0",
+     "below": "16.1.2",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "potential XSS vulnerability when the attacker controls an attribute name",
+      "CVE": [
+       "CVE-2018-6341"
+      ]
+     },
+     "info": [
+      "https://github.com/facebook/react/blob/master/CHANGELOG.md",
+      "https://reactjs.org/blog/2018/08/01/react-v-16-4-2.html"
+     ]
+    },
+    {
+     "atOrAbove": "16.2.0",
+     "below": "16.2.1",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "potential XSS vulnerability when the attacker controls an attribute name",
+      "CVE": [
+       "CVE-2018-6341"
+      ]
+     },
+     "info": [
+      "https://github.com/facebook/react/blob/master/CHANGELOG.md",
+      "https://reactjs.org/blog/2018/08/01/react-v-16-4-2.html"
+     ]
+    },
+    {
+     "atOrAbove": "16.3.0",
+     "below": "16.3.3",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "potential XSS vulnerability when the attacker controls an attribute name",
+      "CVE": [
+       "CVE-2018-6341"
+      ]
+     },
+     "info": [
+      "https://github.com/facebook/react/blob/master/CHANGELOG.md",
+      "https://reactjs.org/blog/2018/08/01/react-v-16-4-2.html"
+     ]
+    },
+    {
+     "atOrAbove": "16.4.0",
+     "below": "16.4.2",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "potential XSS vulnerability when the attacker controls an attribute name",
+      "CVE": [
+       "CVE-2018-6341"
+      ]
+     },
+     "info": [
+      "https://github.com/facebook/react/blob/master/CHANGELOG.md",
+      "https://reactjs.org/blog/2018/08/01/react-v-16-4-2.html"
+     ]
+    }
+   ]
   },
   "react-dom": {
    "banner": [
@@ -1640,7 +2724,31 @@
    ],
    "hashes": {},
    "npm": "svelte",
-   "osv": true
+   "osv": true,
+   "vulnerabilities": [
+    {
+     "below": "2.9.8",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "XSS",
+      "retid": "9"
+     },
+     "info": [
+      "https://github.com/sveltejs/svelte/pull/1623"
+     ]
+    },
+    {
+     "below": "3.46.5",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "XSS",
+      "retid": "8"
+     },
+     "info": [
+      "https://github.com/sveltejs/svelte/pull/7333"
+     ]
+    }
+   ]
   },
   "swfobject": {
    "banner": [],
@@ -1734,7 +2842,88 @@
    "filename": [],
    "hashes": {},
    "npm": "tinymce",
-   "osv": true
+   "osv": true,
+   "vulnerabilities": [
+    {
+     "below": "1.4.2",
+     "severity": "high",
+     "identifiers": {
+      "summary": "Static code injection vulnerability in inc/function.base.php",
+      "CVE": [
+       "CVE-2011-4825"
+      ]
+     },
+     "info": [
+      "http://www.cvedetails.com/cve/CVE-2011-4825/"
+     ]
+    },
+    {
+     "below": "4.2.0",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "FIXED so script elements gets removed by default to prevent possible XSS issues in default config implementations",
+      "retid": "62"
+     },
+     "info": [
+      "https://www.tinymce.com/docs/changelog/"
+     ]
+    },
+    {
+     "below": "4.2.4",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "xss issues with media plugin not properly filtering out some script attributes.",
+      "retid": "61"
+     },
+     "info": [
+      "https://www.tinymce.com/docs/changelog/"
+     ]
+    },
+    {
+     "below": "4.7.12",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "FIXED so links with xlink:href attributes are filtered correctly to prevent XSS.",
+      "retid": "63"
+     },
+     "info": [
+      "https://www.tinymce.com/docs/changelog/"
+     ]
+    },
+    {
+     "below": "5.1.6",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "CDATA parsing and sanitization has been improved to address a cross-site scripting (XSS) vulnerability.",
+      "retid": "64"
+     },
+     "info": [
+      "https://www.tiny.cloud/docs/release-notes/release-notes516/"
+     ]
+    },
+    {
+     "below": "5.2.2",
+     "severity": "low",
+     "identifiers": {
+      "summary": "media embed content not processing safely in some cases.",
+      "retid": "65"
+     },
+     "info": [
+      "https://www.tiny.cloud/docs/release-notes/release-notes522/"
+     ]
+    },
+    {
+     "below": "5.4.0",
+     "severity": "low",
+     "identifiers": {
+      "summary": "content in an iframe element parsing as DOM elements instead of text content.",
+      "retid": "66"
+     },
+     "info": [
+      "https://www.tiny.cloud/docs/release-notes/release-notes54/"
+     ]
+    }
+   ]
   },
   "ua-parser-js": {
    "banner": [
@@ -1804,7 +2993,42 @@
    ],
    "hashes": {},
    "npm": "vue",
-   "osv": true
+   "osv": true,
+   "vulnerabilities": [
+    {
+     "below": "2.4.3",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "possible xss vector",
+      "retid": "12"
+     },
+     "info": [
+      "https://github.com/vuejs/vue/releases/tag/v2.4.3"
+     ]
+    },
+    {
+     "below": "2.5.17",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "potential xss in ssr when using v-bind",
+      "retid": "11"
+     },
+     "info": [
+      "https://github.com/vuejs/vue/releases/tag/v2.5.17"
+     ]
+    },
+    {
+     "below": "2.6.11",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "Bump vue-server-renderer's dependency of serialize-javascript to 2.1.2",
+      "retid": "10"
+     },
+     "info": [
+      "https://github.com/vuejs/vue/releases/tag/v2.6.11"
+     ]
+    }
+   ]
   },
   "zrender": {
    "banner": [],

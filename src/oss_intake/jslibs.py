@@ -9,8 +9,8 @@ retire.js's patterns for minified code. Some of those take time that grows with 
 Python cannot stop a regular expression once it runs, so each file is read in a worker process that is ended when
 it passes the time limit (--deep-js-timeout).
 
-A library found is looked up in OSV by its npm package name; the few retire.js knows that OSV cannot be asked about
-are checked against retire.js's own version ranges.
+A library found is looked up in OSV by its npm package name; retire.js's own version ranges add the advisories OSV
+cannot give: those with no GitHub advisory ID, and every advisory for the few libraries OSV cannot be asked about.
 """
 
 from __future__ import annotations
@@ -378,22 +378,26 @@ def _vuln_id(library: str, v: dict) -> tuple[str, set[str]]:
 
 def lookups(found: list[tuple[str, dict]]) -> tuple[dict[str, list[str]], list[Finding]]:
     """For (target path, recognised library) pairs: npm purl -> the files it is in, to ask OSV, and the findings
-    from retire.js's own ranges for the libraries OSV is not asked about."""
+    from retire.js's own ranges: all of them for a library OSV is not asked about, and for one it is, those with
+    no GitHub advisory ID (which OSV does not have)."""
     purls: dict[str, list[str]] = {}
     findings: list[Finding] = []
     for target, lib in found:
         p = purl(lib["library"], lib["version"])
-        if p:
-            if target not in purls.setdefault(p, []):
-                purls[p].append(target)
-        else:
-            findings += ranges_findings(lib["library"], lib["version"], target)
+        if p and target not in purls.setdefault(p, []):
+            purls[p].append(target)
+        findings += ranges_findings(lib["library"], lib["version"], target)
     return purls, findings
 
 
 def ranges_findings(library: str, version: str, target: str) -> list[Finding]:
-    """Findings from retire.js's own version ranges, for a library OSV is not asked about."""
+    """Findings from retire.js's own version ranges (data/jslibs.json keeps only those OSV cannot give). For a
+    library asked of OSV they carry its npm package URL, so a row that shares a CVE with an OSV advisory merges."""
     lib = data()["libraries"].get(library) or {}
+    p = purl(library, version)
+    package = npm_name(library) or library
+    note = ("from retire.js's version ranges: an advisory with no GitHub advisory ID, which OSV does not have" if p
+            else "from retire.js's version ranges: OSV is not asked about this library")
     out = []
     for v in lib.get("vulnerabilities") or []:
         if "below" in v and is_at_or_above(version, v["below"]):
@@ -405,12 +409,12 @@ def ranges_findings(library: str, version: str, target: str) -> list[Finding]:
         vid, aliases = _vuln_id(library, v)
         sev = _SEVERITY.get(str(v.get("severity", "")).lower(), "UNKNOWN")
         info = v.get("info") or []
-        f = Finding(vuln_id=vid, package=library, installed=version, severity=sev,
+        f = Finding(vuln_id=vid, package=package, installed=version, severity=sev,
                     fixed_versions=[v["below"]] if v.get("below") and v["below"] != "999.0.0" else [],
-                    purl=None, pkg_type="javascript", target=target, aliases=aliases,
+                    purl=p or None, pkg_type="npm" if p else "javascript", target=target, aliases=aliases,
                     title=str(v["identifiers"].get("summary") or "")[:200],
                     url=info[0] if info else "", sources={SOURCE})
         f.source_severity[SOURCE] = sev
-        f.note = "from retire.js's version ranges: OSV is not asked about this library"
+        f.note = note
         out.append(f)
     return out
