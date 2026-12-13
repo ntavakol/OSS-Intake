@@ -22,7 +22,7 @@ import re
 import sys
 import time
 from collections.abc import Callable
-from functools import lru_cache
+from functools import lru_cache, partial
 from importlib import resources
 from typing import IO
 
@@ -69,8 +69,9 @@ def _ok(version: str) -> bool:
 
 
 def _clean(version: str) -> str:
-    """The version pattern also takes a following .min (jquery-1.8.2.min.js gives 1.8.2.min): not part of it."""
-    return re.sub(r"[.-]min$", "", version)
+    """The version pattern also takes what follows it in a file name (jquery-1.8.2.min.js gives 1.8.2.min,
+    jquery-3.4.1.slim.min.js 3.4.1.slim.min): a minified or slim build is the library's own version."""
+    return re.sub(r"(?:[.-](?:slim|min))+$", "", version)
 
 
 def _not_hash(version: str) -> bool:
@@ -124,7 +125,8 @@ def by_hash(text: str) -> list[tuple[str, str]]:
 
 def deep_scan(text: str) -> list[tuple[str, str]]:
     """retire.js's order for a file's content: every content pattern; when none matches, the replacement patterns.
-    The banner patterns run over the whole file here, not its first 2 KB."""
+    The banner patterns run over the whole file here, not its first 2 KB. Each (library, version) once: a file can
+    match a pattern a great many times, and every match would otherwise cross the pipe from the worker."""
     text = normalise(text)
     found = _scan(text, ("banner", "deep"))
     if not found:
@@ -134,7 +136,7 @@ def deep_scan(text: str) -> list[tuple[str, str]]:
                     version = rx.sub(repl, m.group(0))
                     if _ok(version):
                         found.append((name, _clean(version)))
-    return found
+    return list(dict.fromkeys(found))
 
 
 def _unique(found: list[tuple[str, str]], how: str, file: str) -> list[dict]:
@@ -178,7 +180,10 @@ def unidentified(rel: str, text: str, minified: bool, found: list[dict]) -> bool
 # ------------------------------------------------------------------------------------------------ --deep-js
 
 def _worker(conn) -> None:  # pragma: no cover (runs in the worker process; covered through deep())
-    """Reads each path sent, answers with ("ok", [(library, version)...]) or ("error", reason); None ends it."""
+    """Says ("ready", "") once the patterns are compiled, then reads each path sent and answers with ("ok",
+    [(library, version)...]) or ("error", reason); None ends it."""
+    _compiled()
+    conn.send(("ready", ""))
     while True:
         path = conn.recv()
         if path is None:
@@ -244,11 +249,31 @@ class Progress:
                    + (f"; {timed_out} stopped at the time limit" if timed_out else ""))
 
 
+START_TIMEOUT = 120.0  # seconds for a worker to start and compile the patterns, apart from each file's limit
+
+
+def _answer(conn, proc, limit: float, tick: float, waiting: Callable[[], None]) -> tuple[str, object] | None:
+    """The worker's next message, ("error", why) when it ended or the pipe broke, or None after limit seconds."""
+    started = time.monotonic()
+    while True:
+        try:
+            if conn.poll(tick):
+                return conn.recv()
+        except (EOFError, OSError):
+            return ("error", "the worker process ended")
+        if not proc.is_alive():
+            return ("error", "the worker process ended")
+        if time.monotonic() - started >= limit:
+            return None
+        waiting()
+
+
 def deep(files: list[tuple[str, str]], timeout: float, progress: Progress | None = None,
          tick: float = 0.5) -> dict[str, dict]:
     """--deep-js: each (label, path) read with every content pattern in a worker process, which is ended and
-    replaced when a file passes `timeout` seconds. Returns label -> {"status": "read" | "timed out" | "error",
-    "found": [(library, version)...], "detail": str}."""
+    replaced when a file passes `timeout` seconds. The clock starts once the worker is ready, so its start-up
+    (a new Python, the patterns compiled) does not count against a file. Returns label -> {"status": "read" |
+    "timed out" | "error", "found": [(library, version)...], "detail": str}."""
     ctx = multiprocessing.get_context("spawn")  # the same on every platform, and no copy of this process's state
     results: dict[str, dict] = {}
     proc = conn = None
@@ -256,35 +281,30 @@ def deep(files: list[tuple[str, str]], timeout: float, progress: Progress | None
     progress = progress or Progress(len(files), quiet=True)
     try:
         for i, (label, path) in enumerate(files):
+            progress.show(i, label, force=i == 0)
+            answer: tuple[str, object] | None = None
             if proc is None:
                 conn, child = ctx.Pipe()
                 proc = ctx.Process(target=_worker, args=(child,), daemon=True)
                 proc.start()
                 child.close()
+                ready = _answer(conn, proc, START_TIMEOUT, tick, partial(progress.show, i, label))
+                if ready is None or ready[0] != "ready":
+                    answer = ready or ("error", f"the worker process did not start in {START_TIMEOUT:g}s")
             assert conn is not None  # noqa: S101 (for mypy: set with proc)
-            progress.show(i, label, force=i == 0)
-            conn.send(path)
-            started = time.monotonic()
-            answer = None
-            while True:
-                if conn.poll(tick):
-                    try:
-                        answer = conn.recv()
-                    except EOFError:
-                        answer = ("error", "the worker process ended")
-                    break
-                if not proc.is_alive():
+            if answer is None:
+                try:
+                    conn.send(path)
+                    answer = _answer(conn, proc, timeout, tick, partial(progress.show, i, label))
+                except OSError:
                     answer = ("error", "the worker process ended")
-                    break
-                if time.monotonic() - started >= timeout:
-                    break
-                progress.show(i, label)
             if answer is None:
                 timed_out += 1
                 results[label] = {"status": "timed out", "found": [], "detail": f"stopped after {timeout:g}s"}
             else:
                 status, value = answer
-                results[label] = ({"status": "read", "found": [tuple(x) for x in value], "detail": ""}
+                results[label] = ({"status": "read", "found": [tuple(x) for x in value],  # type: ignore[attr-defined]
+                                   "detail": ""}
                                   if status == "ok" else {"status": "error", "found": [], "detail": str(value)})
             if answer is None or answer[0] == "error":
                 proc.kill()

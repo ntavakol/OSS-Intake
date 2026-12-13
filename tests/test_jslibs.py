@@ -435,3 +435,61 @@ def test_deep_js_works_under_python_dash_m(tmp_path):
     assert done.stderr.count("--deep-js: reading 1 file(s)") == 1
     a = json.loads((tmp_path / "out" / "assessment.json").read_text(encoding="utf-8"))
     assert a["browser_extensions"]["extensions"][0]["code_facts"]["js_libraries"][0]["how"] == "deep"
+
+
+# ------------------------------------------------------------------------------------------ from the 0.26.0 review
+
+def _dies_at_once(conn) -> None:  # a worker that ends before it reads anything
+    import os
+
+    os._exit(1)
+
+
+def _starts_slowly(conn) -> None:  # a worker whose start-up takes longer than the time limit
+    time.sleep(2.5)
+    jslibs._worker(conn)
+
+
+def test_a_worker_that_dies_is_an_error_for_that_file_not_the_end_of_the_run(tmp_path, monkeypatch):
+    (tmp_path / "a.js").write_text(DEEP, encoding="utf-8")
+    monkeypatch.setattr(jslibs, "_worker", _dies_at_once)
+    results = jslibs.deep([("a.js", str(tmp_path / "a.js")), ("b.js", str(tmp_path / "a.js"))], 30)
+    assert {r["status"] for r in results.values()} == {"error"}
+
+
+def test_worker_start_up_does_not_count_against_the_time_limit(tmp_path, monkeypatch):
+    (tmp_path / "a.js").write_text(DEEP, encoding="utf-8")
+    monkeypatch.setattr(jslibs, "_worker", _starts_slowly)
+    results = jslibs.deep([("a.js", str(tmp_path / "a.js"))], 1)
+    assert results["a.js"]["status"] == "read" and results["a.js"]["found"] == [("jquery", "3.4.1")]
+
+
+def test_files_past_the_flagged_limit_are_named_as_not_read_by_deep_js(tmp_path, monkeypatch):
+    monkeypatch.setattr(jslibs, "MAX_UNIDENTIFIED", 2)
+    ext = write_ext(tmp_path / "ext", MV3, **{f"b{i}.js": MINIFIED for i in range(3)})
+    info = browserext.assess(ext)
+    browserext.libraries(info, deep=True, timeout=60, quiet=True)
+    assert info["deep_js"]["files"] == 2 and info["deep_js"]["not_read"] == 1
+    assert any("1 flagged file(s) were not read by --deep-js" in w for w in browserext.library_warnings(info))
+
+
+def test_deep_scan_answers_each_library_version_once():
+    assert jslibs.deep_scan("/*! jQuery v3.4.1 */\n" * 5000) == [("jquery", "3.4.1")]
+
+
+def test_a_slim_build_is_the_librarys_own_version():
+    assert jslibs.by_name("jquery-3.4.1.slim.min.js") == [("jquery", "3.4.1")]
+    assert jslibs.by_name("jquery-3.4.1.slim.js") == [("jquery", "3.4.1")]
+
+
+def test_no_false_warning_that_osv_was_not_queried_when_it_was_for_copied_libraries(tmp_path):
+    ext = write_ext(tmp_path / "ext", MV3, **{"lib.js": BANNER + "x"})
+    empty = tmp_path / "trivy.json"
+    empty.write_text(json.dumps({"SchemaVersion": 2, "ArtifactName": "ext", "ArtifactType": "filesystem",
+                                 "Results": []}), encoding="utf-8")
+    assert cli.main(["--path", str(ext), "--out", str(tmp_path / "out"), "--scanners", "trivy,osv",
+                     "--from-trivy-json", str(empty), "--as-of", AS_OF, "--formats", "json", "--quiet"],
+                    http=OsvHttp()) == cli.EXIT_OK
+    a = json.loads((tmp_path / "out" / "assessment.json").read_text(encoding="utf-8"))
+    assert any(f["id"] == "GHSA-test-jq01-aaaa" for f in a["findings"])
+    assert not any("so OSV was not queried" in w for w in a["warnings"]), a["warnings"]

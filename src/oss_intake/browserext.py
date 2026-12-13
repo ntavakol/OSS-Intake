@@ -7,8 +7,8 @@ it is run, and what it does once running is not assessed. An extension is assess
 - how it is set up: content scripts on every site, scripts that run before the page's own, pages that other
   sites or extensions can reach, its content security policy, where it updates from, settings it replaces;
 - whether it is on oss-intake's known-bad list (integrity.known_bad_extension);
-- the packages it ships, which the scanners check like any other (only those a package.json or lockfile
-  describes: a library copied in as a plain .js file is not recognised).
+- the packages it ships, which the scanners check like any other (those a package.json or lockfile describes),
+  and JavaScript libraries copied in as plain files, recognised with retire.js's patterns (jslibs).
 
 A .crx is untrusted input: its header is read with fixed limits, and the zip after it is unpacked with the .vsix
 limits (vscode.extract). A browser profile is only read, never written, and only its Extensions folder: the
@@ -1026,9 +1026,11 @@ def libraries(info: dict, deep: bool = False, timeout: float = 60.0, quiet: bool
 
     todo: list[tuple[str, str]] = []
     owner: dict[str, tuple[dict, str]] = {}
+    over = 0  # flagged files past jslibs.MAX_UNIDENTIFIED in an extension, which --deep-js does not read
     for e in info["extensions"]:
         facts = e.get("code_facts") or {}
         paths = facts.pop("_js_paths", None) or {}
+        over += max(0, facts.get("js_unidentified_total", 0) - len(paths))
         for rel, path in paths.items():
             where = _where(e, rel)
             if where not in owner:
@@ -1054,7 +1056,7 @@ def libraries(info: dict, deep: bool = False, timeout: float = 60.0, quiet: bool
             facts.setdefault("js_not_checked", []).append({"file": rel, "why": r["status"], "detail": r["detail"]})
             if r["status"] == "timed out":
                 timed_out.append(where)
-    info["deep_js"] = {"files": len(todo), "timeout": timeout, "timed_out": timed_out,
+    info["deep_js"] = {"files": len(todo), "not_read": over, "timeout": timeout, "timed_out": timed_out,
                        "errors": sum(1 for r in results.values() if r["status"] == "error")}
 
 
@@ -1069,6 +1071,8 @@ def library_lookups(info: dict) -> tuple[dict[str, list[str]], list]:
 
 def library_warnings(info: dict) -> list[str]:
     """Minified files the libraries could not be looked for in, and what --deep-js could not finish."""
+    from . import jslibs
+
     out = []
     flagged = [(e, f) for e in info["extensions"] for f in (e.get("code_facts") or {}).get("js_unidentified", [])]
     total = sum((e.get("code_facts") or {}).get("js_unidentified_total", 0) for e in info["extensions"])
@@ -1085,6 +1089,9 @@ def library_warnings(info: dict) -> list[str]:
         out.append(f"--deep-js stopped {n} file(s) at the {deep['timeout']:g}s time limit, so libraries in them were "
                    f"not looked for (a longer --deep-js-timeout may finish them): "
                    f"{', '.join(deep['timed_out'][:5])}{' and more' if n > 5 else ''}")
+    if deep and deep.get("not_read"):
+        out.append(f"{deep['not_read']} flagged file(s) were not read by --deep-js: it reads the first "
+                   f"{jslibs.MAX_UNIDENTIFIED} in each extension")
     if deep and deep["errors"]:
         out.append(f"--deep-js could not read {deep['errors']} file(s); the report lists them")
     return out

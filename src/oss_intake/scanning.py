@@ -279,7 +279,7 @@ def run(args, chosen, out, net, scanners_meta, warnings):
             if args.image:
                 warnings.append("No language packages in the image (OS packages only), so OSV was not queried; "
                                 "Trivy and Grype cover OS packages")
-            else:
+            elif not (getattr(args, "js_lookups", None) or ({}, []))[0]:  # copied libraries are asked below
                 warnings.append(f"No language packages found in {Path(args.path).name or args.path}, so OSV was "
                                 "not queried")
     if getattr(args, "js_lookups", None):
