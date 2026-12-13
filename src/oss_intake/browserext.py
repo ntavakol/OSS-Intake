@@ -688,7 +688,7 @@ def _binary(head: bytes) -> bool:
 def code_checks(folder: Path, budget: list[int], referenced: set[str] | None = None) -> dict:
     """The extension's own files read as text (binary files and source maps excepted, nothing run): the code
     signals with each place seen, the web hosts each file names, and facts about how readable the code is."""
-    from . import vscode
+    from . import jslibs, vscode
 
     hits: dict[str, list[dict]] = {}
     hosts: dict[str, list[str]] = {}
@@ -699,6 +699,9 @@ def code_checks(folder: Path, budget: list[int], referenced: set[str] | None = N
     files = longest = read = 0
     node_modules = False
     referenced = referenced or set()
+    libraries: list[dict] = []
+    unidentified: list[str] = []
+    paths: dict[str, str] = {}  # for --deep-js; removed before the reports (jslib_step)
 
     def add(kind: str, file: str, line: int | None, detail: str) -> bool:
         bucket = hits.setdefault(kind, [])
@@ -740,6 +743,12 @@ def code_checks(folder: Path, budget: list[int], referenced: set[str] | None = N
         longest = max(longest, line_max)
         if line_max >= MINIFIED_LINE:
             minified.append(rel)
+        libs = jslibs.recognise(rel, text)
+        libraries += libs[:max(0, jslibs.MAX_FOUND - len(libraries))]
+        if jslibs.unidentified(rel, text, line_max >= MINIFIED_LINE, libs):
+            unidentified.append(rel)
+            if len(paths) < jslibs.MAX_UNIDENTIFIED:
+                paths[rel] = str(p)
         for kind, rx in (("code-eval", vscode._EVAL), ("code-string-timer", _STRING_TIMER),
                          ("code-import-remote", _IMPORT_REMOTE), ("code-remote-script", _REMOTE_SCRIPT),
                          ("code-execute-string", _EXECUTE_STRING), ("code-packed", _PACKED),
@@ -788,7 +797,9 @@ def code_checks(folder: Path, budget: list[int], referenced: set[str] | None = N
             "node_modules": node_modules,
             "facts": {"files_read": read, "minified_files": minified[:50],
                       "minified_total": len(minified), "longest_line": longest, "not_read": unread[:20],
-                      "not_read_total": len(unread)}}
+                      "not_read_total": len(unread), "js_libraries": libraries,
+                      "js_unidentified": unidentified[:jslibs.MAX_UNIDENTIFIED],
+                      "js_unidentified_total": len(unidentified), "_js_paths": paths}}
 
 
 def analyse(folder: Path, rel: str = "", budget: list[int] | None = None) -> dict:
@@ -1001,6 +1012,84 @@ def apply_signature(info: dict, crx: Path) -> None:
     e["known_bad"] = next((hit for hit in (integrity.known_bad_extension(i, e["version"]) for i in ids) if hit), None)
 
 
+def _where(e: dict, rel: str) -> str:
+    """A file's path from the input, as Trivy gives them: rel alone when the input is the extension itself."""
+    folder = e.get("folder") or ""
+    return rel if folder in ("", ".") else f"{folder}/{rel}"
+
+
+def libraries(info: dict, deep: bool = False, timeout: float = 60.0, quiet: bool = False) -> None:
+    """JavaScript libraries copied in as plain files: those code_checks recognised, and with deep (--deep-js) those
+    found by reading the flagged minified files with retire.js's patterns for minified code (jslibs.deep). Keeps on
+    info["deep_js"] what the deep check did; the files' paths are removed here, before the reports."""
+    from . import jslibs
+
+    todo: list[tuple[str, str]] = []
+    owner: dict[str, tuple[dict, str]] = {}
+    for e in info["extensions"]:
+        facts = e.get("code_facts") or {}
+        paths = facts.pop("_js_paths", None) or {}
+        for rel, path in paths.items():
+            where = _where(e, rel)
+            if where not in owner:
+                owner[where] = (e, rel)
+                todo.append((where, path))
+    if not deep:
+        return
+    results = jslibs.deep(todo, timeout, jslibs.Progress(len(todo), quiet=quiet)) if todo else {}
+    for e in info["extensions"]:
+        if e.get("code_facts"):
+            e["code_facts"]["js_deep_read"] = True
+    timed_out = []
+    for where, r in results.items():
+        e, rel = owner[where]
+        facts = e["code_facts"]
+        if r["status"] == "read":
+            found = [{"file": rel, "library": lib, "version": v, "how": "deep"} for lib, v in r["found"]]
+            facts["js_libraries"] = jslibs._dedupe(facts.get("js_libraries", []) + found)[:jslibs.MAX_FOUND]
+            if found:
+                facts["js_unidentified"] = [x for x in facts.get("js_unidentified", []) if x != rel]
+                facts["js_unidentified_total"] = max(0, facts.get("js_unidentified_total", 1) - 1)
+        else:
+            facts.setdefault("js_not_checked", []).append({"file": rel, "why": r["status"], "detail": r["detail"]})
+            if r["status"] == "timed out":
+                timed_out.append(where)
+    info["deep_js"] = {"files": len(todo), "timeout": timeout, "timed_out": timed_out,
+                       "errors": sum(1 for r in results.values() if r["status"] == "error")}
+
+
+def library_lookups(info: dict) -> tuple[dict[str, list[str]], list]:
+    """The libraries found, as jslibs.lookups gives them. Files are given as paths from the input, as Trivy's are,
+    so attribute() counts them for their extension."""
+    from . import jslibs
+
+    return jslibs.lookups([(_where(e, lib["file"]), lib) for e in info["extensions"]
+                           for lib in (e.get("code_facts") or {}).get("js_libraries", [])])
+
+
+def library_warnings(info: dict) -> list[str]:
+    """Minified files the libraries could not be looked for in, and what --deep-js could not finish."""
+    out = []
+    flagged = [(e, f) for e in info["extensions"] for f in (e.get("code_facts") or {}).get("js_unidentified", [])]
+    total = sum((e.get("code_facts") or {}).get("js_unidentified_total", 0) for e in info["extensions"])
+    shown = ", ".join(f"{label(e)}: {f}" for e, f in flagged[:5])
+    more = f" and {total - 5} more" if total > 5 else ""
+    deep = info.get("deep_js")
+    if total and not deep:
+        out.append(f"{total} minified script file(s) start with no banner comment and match no known library: a "
+                   "library's banner may have been removed when it was minified, or the file bundles several, so "
+                   "JavaScript libraries copied into them were not looked for. Run again with --deep-js to read their "
+                   f"code (slower; each file is stopped after --deep-js-timeout seconds): {shown}{more}")
+    if deep and deep["timed_out"]:
+        n = len(deep["timed_out"])
+        out.append(f"--deep-js stopped {n} file(s) at the {deep['timeout']:g}s time limit, so libraries in them were "
+                   f"not looked for (a longer --deep-js-timeout may finish them): "
+                   f"{', '.join(deep['timed_out'][:5])}{' and more' if n > 5 else ''}")
+    if deep and deep["errors"]:
+        out.append(f"--deep-js could not read {deep['errors']} file(s); the report lists them")
+    return out
+
+
 def attribute(info: dict, findings: list) -> None:
     """Count each extension's findings: everything scanned for one extension; otherwise by the start of the path
     (Trivy's paths start at the folder given; Grype's with "/")."""
@@ -1009,6 +1098,7 @@ def attribute(info: dict, findings: list) -> None:
     for e in exts:
         e["findings"] = {"total": 0, "critical": 0, "high": 0, "malicious": 0}
         e.pop("hosts_all", None)  # for --compare-with only: the report lists hosts by file
+        (e.get("code_facts") or {}).pop("_js_paths", None)
         e.pop("content_matches", None)
     unmatched = 0
     for f in findings:
@@ -1129,6 +1219,7 @@ def warnings(info: dict) -> tuple[list[str], list[str]]:
         other.append(f"{len(macs)} Mac(s) list no browser extensions ({', '.join(macs[:10])}"
                      f"{' and more' if len(macs) > 10 else ''}): osquery returns none when osqueryd may not read the "
                      "browser profiles (no Full Disk Access), so these are not known to have none")
+    other += library_warnings(info)
     sig = info.get("signature")
     if sig and info["extensions"]:
         name = label(info["extensions"][0])

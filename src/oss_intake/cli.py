@@ -31,6 +31,7 @@ from . import (
 )
 from .http import Http, HttpError, RequestsHttp, ResponseCache, default_cache_dir, folder_write_reason
 from .options import (  # noqa: F401  (validate_*, image_tag and the _-prefixed names: kept importable from cli)
+    DEEP_JS_TIMEOUT,
     EXIT_ERROR,
     EXIT_OK,
     EXIT_THRESHOLD,
@@ -310,6 +311,13 @@ def _cmd_scan(args: argparse.Namespace, http: Http | None = None) -> int:
                 raise UsageError(f"--compare-with {args.compare_with}: not a VS Code extension (a .vsix or its "
                                  "folder)")
         args.compare_with = str(old)
+    if args.deep_js_timeout is not None and not args.deep_js:
+        raise UsageError("--deep-js-timeout needs --deep-js")
+    if args.deep_js_timeout is not None and not 1 <= args.deep_js_timeout <= 3600:
+        raise UsageError("--deep-js-timeout must be 1 to 3600 seconds")
+    if args.deep_js and args.path_kind != "browser":
+        raise UsageError("--deep-js reads browser extensions' files: give --path to an extension, a folder or profile "
+                         "of them, or --browser")
     if args.repo:
         args.repo = validate_repo(args.repo)
     # findings.csv is always written: the reports point to it and the assessor records decisions in it.
@@ -564,6 +572,7 @@ def _plan_and_scan(args, chosen, out, http, warnings, formats, as_of, release_ov
         warnings.extend(more)
     # Browser extensions: each manifest's permissions and set-up, and the known-bad list; nothing in them is run.
     args.browser_info = None
+    args.js_lookups = None
     if args.path_kind == "browser":
         is_safari = safari.is_input(Path(args.path))
         is_firefox = not is_safari and firefox.is_input(Path(args.path))
@@ -576,6 +585,9 @@ def _plan_and_scan(args, chosen, out, http, warnings, formats, as_of, release_ov
                                                   browser=args.browser)
         if Path(args.path).is_file() and not is_firefox:  # a .crx: its CRX3 signature, and its signer's ID
             browserext.apply_signature(args.browser_info, Path(args.path))
+        # JavaScript libraries copied in as plain files (jslibs): looked up in OSV with the scanners (scanning.run)
+        browserext.libraries(args.browser_info, args.deep_js, args.deep_js_timeout or DEEP_JS_TIMEOUT, args.quiet)
+        args.js_lookups = browserext.library_lookups(args.browser_info)
         if args.compare_with:
             new = args.browser_info["extensions"][0]
             if is_safari:
@@ -606,6 +618,7 @@ def _plan_and_scan(args, chosen, out, http, warnings, formats, as_of, release_ov
     if args.path_kind == "vscode":
         args.extension_info = vscode.assess(Path(args.scan_target), net, staged=Path(args.path).is_file())
         info = args.extension_info
+        args.js_lookups = vscode.library_lookups(info)  # copied JavaScript libraries, asked of OSV in scanning.run
         if getattr(args, "extension_download", None):
             info["download"] = args.extension_download
             info["signature"] = args.extension_download["signature"]

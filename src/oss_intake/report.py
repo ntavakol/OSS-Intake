@@ -335,9 +335,11 @@ def browser_section(a: dict) -> tuple[str, list] | None:
                           "grade is a reason to look, not a verdict."),
                     ("p", f"Known-bad list: {kb.get('entries', 0)} browser extension entr"
                           f"{'y' if kb.get('entries') == 1 else 'ies'} (list of {kb.get('updated') or 'unknown date'})"
-                          ". The packages the extensions ship were scanned, but only those a package.json or lockfile "
-                          "describes: a JavaScript library copied in as a plain file (such as jquery.min.js) is not "
-                          "recognised, so no findings does not mean the libraries it ships have none.")]
+                          ". The packages the extensions ship were scanned: those a package.json or lockfile "
+                          "describes, and JavaScript libraries copied in as plain files (such as jquery.min.js) that "
+                          "retire.js's patterns recognise by file name, banner comment or exact content. A library it "
+                          "does not know, or one changed or bundled with other code, is not recognised, so no "
+                          "findings does not mean the code it ships has none.")]
     rows = []
     for e in exts[:500]:
         f = e.get("findings") or {}
@@ -533,6 +535,33 @@ def _safari_section(info: dict, exts: list, kb: dict) -> tuple[str, list]:
     return f"Browser extensions ({len(exts)})", blocks
 
 
+def _library_blocks(exts: list) -> list:
+    """JavaScript libraries copied in as plain files (jslibs), and the minified files they were not looked for in."""
+    blocks: list = []
+    libs = [[e["name"] or e["folder"], f"{x['library']} {x['version']}", x["file"], x["how"]]
+            for e in exts for x in (e.get("code_facts") or {}).get("js_libraries", [])]
+    if libs:
+        blocks.append(("p", "JavaScript libraries copied in as plain files, recognised with retire.js's patterns. "
+                            "Their findings are in the findings table, under the file."))
+        blocks.append(("table", ["Extension", "Library", "File", "Recognised by"], libs[:1000]))
+    flagged = []
+    for e in exts:
+        facts = e.get("code_facts") or {}
+        stopped = {x["file"]: x for x in facts.get("js_not_checked", [])}
+        for f in facts.get("js_unidentified", []):
+            x = stopped.get(f)
+            flagged.append([e["name"] or e["folder"], f,
+                            f"--deep-js: {x['why']}" + (f" ({x['detail']})" if x["detail"] else "") if x else
+                            "read with --deep-js: no known library found" if facts.get("js_deep_read") else
+                            "not looked for: run again with --deep-js"])
+    if flagged:
+        blocks.append(("p", "Minified script files that start with no banner comment and match no known library "
+                            "(a banner removed when the file was minified, or several libraries bundled together): "
+                            "libraries copied into them are seen only with --deep-js."))
+        blocks.append(("table", ["Extension", "File", "Status"], flagged[:1000]))
+    return blocks
+
+
 def _signal_blocks(exts: list) -> list:
     blocks: list = []
     sigs = [[e["name"] or e["folder"], s["title"], s["tier"], _seen(s)] for e in exts for s in e["signals"]]
@@ -551,6 +580,7 @@ def _signal_blocks(exts: list) -> list:
                              f": {', '.join(e['code_facts']['minified_files'][:5])}"
                              if e["code_facts"]["minified_files"] else ""),
                          str(e["code_facts"]["not_read_total"])] for e in facts[:500]]))
+    blocks += _library_blocks(exts)
     hosts = [[e["name"] or e["folder"], f, ", ".join(h[:15]) + (f" and {len(h) - 15} more" if len(h) > 15 else "")]
              for e in exts for f, h in sorted((e.get("hosts_by_file") or {}).items())]
     if hosts:
@@ -646,6 +676,13 @@ def extensions_section(a: dict) -> tuple[str, list] | None:
             "so findings they list may be unmatched." if info.get("listings_not_read") else "") if x)))
     if seen:
         blocks.append(("table", ["Extension", "Indicator", "Seen in (first 3)"], seen))
+    libs = [[e["id"], f"{x['library']} {x['version']}", x["file"], x["how"]]
+            for e in current for x in e.get("js_libraries", [])]
+    if libs:
+        blocks.append(("p", "JavaScript libraries copied into the extensions' own files, recognised with retire.js's "
+                            "patterns (file name, banner comment or exact content; a bundled library is not seen). "
+                            "Their findings are counted with the extension's."))
+        blocks.append(("table", ["Extension", "Library", "File", "Recognised by"], libs[:1000]))
     ch = info.get("changes")
     if ch:
         def listed(xs: list, n: int = 10, total: int | None = None) -> str:

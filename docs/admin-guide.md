@@ -335,8 +335,14 @@ the details:
   hoc or unsigned). A signature that does not verify leads the report: the files were changed after signing.
   Installed Chrome, Edge and Brave extensions are kept unpacked, so they have no signature to check.
 - Turned on (Firefox): whether Firefox has the extension turned on. A turned-off extension is still on the machine.
-- Findings: vulnerabilities in the packages the extension ships. Most extensions copy libraries in as plain files,
-  which the scanners do not recognise, and the report says so: no findings then does not mean none.
+- Findings: vulnerabilities in the packages the extension ships, including JavaScript libraries copied in as
+  plain files (such as `jquery.min.js`), which the report lists with how each was recognised: file name, banner
+  comment or exact content. A library it does not know, or one bundled with other code, is not recognised, so no
+  findings does not mean none.
+- Minified files with no banner: a minified script that starts with no comment and matches no known library may
+  be one whose banner was removed. The report lists them and a warning suggests running again with `--deep-js`,
+  which reads them more thoroughly. That can take minutes for a large extension, so it shows progress, and stops
+  any one file after `--deep-js-timeout` seconds (60 by default), listing it as not checked.
 
 Every Safari extension also ships native code with its app, which oss-intake does not assess; the report says so.
 

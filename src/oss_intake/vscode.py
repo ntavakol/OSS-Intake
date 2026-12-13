@@ -22,7 +22,7 @@ import zipfile
 import zlib
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
-from . import jsonsafe
+from . import jslibs, jsonsafe
 from .http import Http, HttpError
 from .inputs import InputError
 
@@ -404,6 +404,7 @@ def analyse(folder: Path, budget: list[int] | None = None, manifest: Path | None
     natives: list[str] = []  # every native file, for --compare-with (the indicator keeps MAX_HITS)
     hosts_capped = False
     dep_files: list[tuple[Path, str]] = []
+    libraries: list[dict] = []
     files = 0
     for p in _files(folder):
         files += 1
@@ -441,6 +442,8 @@ def analyse(folder: Path, budget: list[int] | None = None, manifest: Path | None
         if text is None:
             unread.append(rel)
             continue
+        if len(libraries) < jslibs.MAX_FOUND:  # copied in as a plain file (a webview's jquery.min.js)
+            libraries += jslibs.recognise(rel, text)[:jslibs.MAX_FOUND - len(libraries)]
         where = _Lines(text)
         doc = "" if is_main or p.suffix.lower() not in DOC_SUFFIXES else ", in a documentation file"
         for kind, rx in (("process", _PROCESS), ("eval", _EVAL), ("invisible", _INVISIBLE), ("bidi", _BIDI)):
@@ -489,7 +492,7 @@ def analyse(folder: Path, budget: list[int] | None = None, manifest: Path | None
             "hosts": sorted(hosts)[:100], "hosts_total": len(hosts),
             "bundled": bundled, "dependencies_visible": not bundled,
             "not_read": unread[:20], "not_read_total": len(unread),
-            "packages": sorted(packages), "listings": listings, "root": str(folder)}
+            "packages": sorted(packages), "listings": listings, "root": str(folder), "js_libraries": libraries}
 
 
 # --------------------------------------------------------------------------------------------- removal list
@@ -688,6 +691,13 @@ def _listed(path: Path, budget: list[int]) -> set[tuple[str, str]] | None:
                 if isinstance(value, (dict, list)):
                     stack.append(value)
     return pairs
+
+
+def library_lookups(info: dict) -> tuple[dict[str, list[str]], list]:
+    """JavaScript libraries copied into the extensions' own files, as jslibs.lookups gives them, each file under its
+    extension's folder so attribute() matches it (one extension takes everything anyway)."""
+    return jslibs.lookups([(f"{e['folder']}/{lib['file']}", lib) for e in info["extensions"]
+                           for lib in e.get("js_libraries", [])])
 
 
 def attribute(info: dict, findings: list) -> None:

@@ -1,0 +1,396 @@
+"""JavaScript libraries copied into an extension as plain files (jquery.min.js), which no package.json describes,
+recognised with retire.js's patterns (data/jslibs.json, built by scripts/refresh_jslibs.py; Apache-2.0, see
+NOTICE).
+
+Every run: a file's name, the first 2 KB of a .js file read for a library's banner comment, and the SHA-1 of the
+file. A minified .js file that none of these recognises and that starts with no comment may be a library whose
+banner was removed when it was minified, or bundled code; it is flagged, and --deep-js reads such files with
+retire.js's patterns for minified code. Some of those take time that grows with the square of a line's length, and
+Python cannot stop a regular expression once it runs, so each file is read in a worker process that is ended when
+it passes the time limit (--deep-js-timeout).
+
+A library found is looked up in OSV by its npm package name; the few retire.js knows that OSV cannot be asked about
+are checked against retire.js's own version ranges.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import multiprocessing
+import re
+import sys
+import time
+from collections.abc import Callable
+from functools import lru_cache
+from importlib import resources
+from typing import IO
+
+from .models import Finding
+
+BANNER_CHARS = 2048
+SCRIPT_SUFFIXES = (".js", ".mjs", ".cjs")
+MAX_VERSION = 50
+MAX_FOUND = 50  # libraries kept per extension
+MAX_UNIDENTIFIED = 500  # flagged files kept per extension
+SOURCE = "retire.js"
+_HASH_LIKE = re.compile(r"[0-9a-f]{7,}")
+# A comment at the start: what a library's banner is. Webpack's "/*! For license information please see ..." is
+# the comment it leaves when it moves the banners out, so it does not count.
+_LEADING_COMMENT = re.compile(r"\A(?:﻿)?\s*(?:/\*(?!! For license information please see)|//)")
+_SEVERITY = {"low": "LOW", "medium": "MEDIUM", "high": "HIGH", "critical": "CRITICAL"}
+
+
+@lru_cache(maxsize=1)
+def data() -> dict:
+    with resources.files("oss_intake").joinpath("data/jslibs.json").open("rb") as fh:
+        return json.load(fh)
+
+
+@lru_cache(maxsize=1)
+def _compiled() -> dict[str, dict]:
+    out = {}
+    for name, lib in data()["libraries"].items():
+        out[name] = {"banner": [re.compile(p) for p in lib["banner"]],
+                     "deep": [re.compile(p) for p in lib["deep"]],
+                     "replace": [(re.compile(p), r) for p, r in lib["replace"]],
+                     "filename": [re.compile(p) for p in lib["filename"]],
+                     "hashes": lib["hashes"]}
+    return out
+
+
+@lru_cache(maxsize=1)
+def _hashes() -> dict[str, tuple[str, str]]:
+    return {h: (name, v) for name, lib in _compiled().items() for h, v in lib["hashes"].items()}
+
+
+def _ok(version: str) -> bool:
+    return 0 < len(version) <= MAX_VERSION
+
+
+def _clean(version: str) -> str:
+    """The version pattern also takes a following .min (jquery-1.8.2.min.js gives 1.8.2.min): not part of it."""
+    return re.sub(r"[.-]min$", "", version)
+
+
+def _not_hash(version: str) -> bool:
+    """retire.js's rule: bundlers put a content hash where a version would be (svelte-890f984e77ad.js), so a
+    dotless run of 7 or more hex characters is not a version."""
+    return not _HASH_LIKE.fullmatch(re.sub(r"[.-]min$", "", version))
+
+
+def is_script(name: str) -> bool:
+    return name.lower().endswith(SCRIPT_SUFFIXES)
+
+
+def normalise(text: str) -> str:
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def sha1(text: str) -> str:
+    """SHA-1 of the content as retire.js hashes it: line ends made \\n, UTF-8."""
+    return hashlib.sha1(normalise(text).encode("utf-8"), usedforsecurity=False).hexdigest()
+
+
+def by_name(basename: str) -> list[tuple[str, str]]:
+    found = []
+    for name, lib in _compiled().items():
+        for rx in lib["filename"]:
+            m = rx.fullmatch(basename)
+            if m and m.group(1) and _ok(m.group(1)) and _not_hash(m.group(1)):
+                found.append((name, _clean(m.group(1))))
+    return found
+
+
+def _scan(text: str, kinds: tuple[str, ...]) -> list[tuple[str, str]]:
+    found = []
+    for name, lib in _compiled().items():
+        for kind in kinds:
+            for rx in lib[kind]:
+                for m in rx.finditer(text):
+                    if m.group(1) and _ok(m.group(1)):
+                        found.append((name, _clean(m.group(1))))
+    return found
+
+
+def by_banner(text: str) -> list[tuple[str, str]]:
+    return _scan(normalise(text[:BANNER_CHARS]), ("banner",))
+
+
+def by_hash(text: str) -> list[tuple[str, str]]:
+    hit = _hashes().get(sha1(text))
+    return [hit] if hit else []
+
+
+def deep_scan(text: str) -> list[tuple[str, str]]:
+    """retire.js's order for a file's content: every content pattern; when none matches, the replacement patterns.
+    The banner patterns run over the whole file here, not its first 2 KB."""
+    text = normalise(text)
+    found = _scan(text, ("banner", "deep"))
+    if not found:
+        for name, lib in _compiled().items():
+            for rx, repl in lib["replace"]:
+                for m in rx.finditer(text):
+                    version = rx.sub(repl, m.group(0))
+                    if _ok(version):
+                        found.append((name, _clean(version)))
+    return found
+
+
+def _unique(found: list[tuple[str, str]], how: str, file: str) -> list[dict]:
+    seen: set[tuple[str, str]] = set()
+    out = []
+    for name, version in found:
+        if (name, version) not in seen:
+            seen.add((name, version))
+            out.append({"file": file, "library": name, "version": version, "how": how})
+    return out
+
+
+def recognise(rel: str, text: str | None) -> list[dict]:
+    """The libraries one file is, by file name and (for a .js file read as text) banner and SHA-1. Each:
+    {file, library, version, how}."""
+    base = rel.rsplit("/", 1)[-1]
+    found = _unique(by_name(base), "file name", rel)
+    if text is not None and is_script(base):
+        found += _unique(by_banner(text), "banner", rel) or _unique(by_hash(text), "hash", rel)
+    return _dedupe(found)
+
+
+def _dedupe(found: list[dict]) -> list[dict]:
+    keep: dict[tuple[str, str, str], dict] = {}
+    for f in found:
+        key = (f["file"], f["library"], f["version"])
+        if key in keep:
+            if f["how"] not in keep[key]["how"].split(", "):
+                keep[key]["how"] += ", " + f["how"]
+        else:
+            keep[key] = dict(f)
+    return list(keep.values())
+
+
+def unidentified(rel: str, text: str, minified: bool, found: list[dict]) -> bool:
+    """A minified .js file that names no library and starts with no comment: its banner may have been removed
+    when it was minified, so a copied library in it would not be seen without --deep-js."""
+    return minified and is_script(rel) and not found and not _LEADING_COMMENT.match(text[:BANNER_CHARS])
+
+
+# ------------------------------------------------------------------------------------------------ --deep-js
+
+def _worker(conn) -> None:  # pragma: no cover (runs in the worker process; covered through deep())
+    """Reads each path sent, answers with ("ok", [(library, version)...]) or ("error", reason); None ends it."""
+    while True:
+        path = conn.recv()
+        if path is None:
+            return
+        try:
+            with open(path, "rb") as fh:
+                text = fh.read().decode("utf-8", "replace")
+            conn.send(("ok", deep_scan(text)))
+        except (OSError, re.error, ValueError) as exc:
+            conn.send(("error", str(exc)[:200]))
+
+
+_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+
+
+class Progress:
+    """How far --deep-js has got, on stderr. On a terminal: one line redrawn in place, with a bar, the file and the
+    time. Otherwise (a log, CI): a line when it starts, then one every `every` seconds, and one at the end, so a
+    log shows it is still working without a line per file."""
+
+    def __init__(self, total: int, stream: IO[str] | None = None, clock: Callable[[], float] = time.monotonic,
+                 every: float = 10.0, quiet: bool = False) -> None:
+        self.total, self.stream, self.clock, self.every, self.quiet = total, stream or sys.stderr, clock, every, quiet
+        self.tty = bool(getattr(self.stream, "isatty", lambda: False)())
+        self.start = self.last = clock()
+        self.width = 0
+        self.done = 0
+        self.current = ""
+        if not quiet and not self.tty:
+            self._line(f"[oss-intake] --deep-js: reading {total} file(s); each is stopped after the time limit")
+
+    def _line(self, text: str) -> None:
+        self.stream.write(text + "\n")
+        self.stream.flush()
+
+    def _elapsed(self) -> str:
+        s = int(self.clock() - self.start)
+        return f"{s // 60}:{s % 60:02d}"
+
+    def show(self, done: int, current: str, force: bool = False) -> None:
+        self.done, self.current = done, _CONTROL.sub("?", current)[-60:]
+        if self.quiet:
+            return
+        now = self.clock()
+        if self.tty:
+            filled = int(20 * done / self.total) if self.total else 20
+            text = (f"[oss-intake] --deep-js [{'#' * filled}{'.' * (20 - filled)}] {done}/{self.total} files, "
+                    f"{self._elapsed()} elapsed: {self.current}")
+            self.stream.write("\r" + text + " " * max(0, self.width - len(text)))
+            self.width = len(text)
+            self.stream.flush()
+        elif force or now - self.last >= self.every:
+            self._line(f"[oss-intake] --deep-js: {done} of {self.total} file(s) read, {self._elapsed()} elapsed; "
+                       f"reading {self.current}")
+            self.last = now
+
+    def finish(self, timed_out: int) -> None:
+        if self.quiet:
+            return
+        if self.tty:
+            self.stream.write("\n")
+        self._line(f"[oss-intake] --deep-js: {self.total} file(s) read in {self._elapsed()}"
+                   + (f"; {timed_out} stopped at the time limit" if timed_out else ""))
+
+
+def deep(files: list[tuple[str, str]], timeout: float, progress: Progress | None = None,
+         tick: float = 0.5) -> dict[str, dict]:
+    """--deep-js: each (label, path) read with every content pattern in a worker process, which is ended and
+    replaced when a file passes `timeout` seconds. Returns label -> {"status": "read" | "timed out" | "error",
+    "found": [(library, version)...], "detail": str}."""
+    ctx = multiprocessing.get_context("spawn")  # the same on every platform, and no copy of this process's state
+    results: dict[str, dict] = {}
+    proc = conn = None
+    timed_out = 0
+    progress = progress or Progress(len(files), quiet=True)
+    try:
+        for i, (label, path) in enumerate(files):
+            if proc is None:
+                conn, child = ctx.Pipe()
+                proc = ctx.Process(target=_worker, args=(child,), daemon=True)
+                proc.start()
+                child.close()
+            assert conn is not None  # noqa: S101 (for mypy: set with proc)
+            progress.show(i, label, force=i == 0)
+            conn.send(path)
+            started = time.monotonic()
+            answer = None
+            while True:
+                if conn.poll(tick):
+                    try:
+                        answer = conn.recv()
+                    except EOFError:
+                        answer = ("error", "the worker process ended")
+                    break
+                if not proc.is_alive():
+                    answer = ("error", "the worker process ended")
+                    break
+                if time.monotonic() - started >= timeout:
+                    break
+                progress.show(i, label)
+            if answer is None:
+                timed_out += 1
+                results[label] = {"status": "timed out", "found": [], "detail": f"stopped after {timeout:g}s"}
+            else:
+                status, value = answer
+                results[label] = ({"status": "read", "found": [tuple(x) for x in value], "detail": ""}
+                                  if status == "ok" else {"status": "error", "found": [], "detail": str(value)})
+            if answer is None or answer[0] == "error":
+                proc.kill()
+                proc.join()
+                conn.close()
+                proc = conn = None
+        progress.show(len(files), "", force=True)
+    finally:
+        if proc is not None and conn is not None:
+            try:
+                conn.send(None)
+            except OSError:
+                pass
+            proc.join(5)
+            if proc.is_alive():
+                proc.kill()
+                proc.join()
+            conn.close()
+    progress.finish(timed_out)
+    return results
+
+
+# --------------------------------------------------------------------------------------- what is vulnerable
+
+def _comparable(part: str | None) -> int | str:
+    if part is None:
+        return 0
+    return int(part) if part.isascii() and part.isdigit() else part
+
+
+def is_at_or_above(v1: str, v2: str) -> bool:
+    """retire.js's isAtOrAbove: parts split at . - and +, numbers compared as numbers, and a number above text."""
+    a, b = re.split(r"[.\-+]", v1), re.split(r"[.\-+]", v2)
+    for i in range(max(len(a), len(b))):
+        x, y = _comparable(a[i] if i < len(a) else None), _comparable(b[i] if i < len(b) else None)
+        if isinstance(x, int) and isinstance(y, int):
+            if x != y:
+                return x > y
+        elif isinstance(x, str) and isinstance(y, str):
+            if x != y:
+                return x > y
+        else:
+            return isinstance(x, int)
+    return True
+
+
+def npm_name(library: str) -> str:
+    lib = data()["libraries"].get(library) or {}
+    return lib.get("npm", "") if lib.get("osv") else ""
+
+
+def purl(library: str, version: str) -> str:
+    name = npm_name(library)
+    return f"pkg:npm/{name.replace('@', '%40')}@{version}" if name else ""
+
+
+def _vuln_id(library: str, v: dict) -> tuple[str, set[str]]:
+    ids = v["identifiers"]
+    cves = [c for c in ids.get("CVE") or [] if re.fullmatch(r"CVE-\d{4}-\d{4,}", c)]
+    ghsa = ids.get("githubID") or ""
+    aliases = set(cves[1:]) | ({ghsa} if ghsa and cves else set())
+    if cves:
+        return cves[0], aliases
+    if ghsa:
+        return ghsa, aliases
+    tag = next((str(ids[k]) for k in ("retid", "bug", "issue") if ids.get(k)), "")
+    tag = re.sub(r"[^A-Za-z0-9]+", "-", tag).strip("-")[:40] or hashlib.sha1(
+        str(ids.get("summary", "")).encode("utf-8"), usedforsecurity=False).hexdigest()[:8]
+    return f"RETIREJS-{re.sub(r'[^A-Za-z0-9]+', '-', library).strip('-').upper()}-{tag}", aliases
+
+
+def lookups(found: list[tuple[str, dict]]) -> tuple[dict[str, list[str]], list[Finding]]:
+    """For (target path, recognised library) pairs: npm purl -> the files it is in, to ask OSV, and the findings
+    from retire.js's own ranges for the libraries OSV is not asked about."""
+    purls: dict[str, list[str]] = {}
+    findings: list[Finding] = []
+    for target, lib in found:
+        p = purl(lib["library"], lib["version"])
+        if p:
+            if target not in purls.setdefault(p, []):
+                purls[p].append(target)
+        else:
+            findings += ranges_findings(lib["library"], lib["version"], target)
+    return purls, findings
+
+
+def ranges_findings(library: str, version: str, target: str) -> list[Finding]:
+    """Findings from retire.js's own version ranges, for a library OSV is not asked about."""
+    lib = data()["libraries"].get(library) or {}
+    out = []
+    for v in lib.get("vulnerabilities") or []:
+        if "below" in v and is_at_or_above(version, v["below"]):
+            continue
+        if "atOrAbove" in v and not is_at_or_above(version, v["atOrAbove"]):
+            continue
+        if version in (v.get("excludes") or []):
+            continue
+        vid, aliases = _vuln_id(library, v)
+        sev = _SEVERITY.get(str(v.get("severity", "")).lower(), "UNKNOWN")
+        info = v.get("info") or []
+        f = Finding(vuln_id=vid, package=library, installed=version, severity=sev,
+                    fixed_versions=[v["below"]] if v.get("below") and v["below"] != "999.0.0" else [],
+                    purl=None, pkg_type="javascript", target=target, aliases=aliases,
+                    title=str(v["identifiers"].get("summary") or "")[:200],
+                    url=info[0] if info else "", sources={SOURCE})
+        f.source_severity[SOURCE] = sev
+        f.note = "from retire.js's version ranges: OSV is not asked about this library"
+        out.append(f)
+    return out

@@ -38,8 +38,6 @@ does once running is behaviour analysis, which belongs to Ashprint, a separate p
 - Lookalike extensions: names and icons that copy a known extension's.
 - Installed extensions: check their files against the store-signed `_metadata/verified_contents.json`, to see
   whether they were changed after install.
-- JavaScript libraries copied in as plain files (such as `jquery.min.js`): recognise them by their banner and
-  check them against OSV. The scanners see only packages a `package.json` or lockfile describes.
 
 - Firefox signatures, from the 0.24.0 review (8 Dec): check certificate chains as strictly as Firefox (key usage
   for certificate signing on intermediates, path length, unknown critical extensions, RSA keys of 2048 bits or

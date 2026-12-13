@@ -58,6 +58,7 @@ OUTPUT_FILES = ("findings.csv", "packages.csv", "package-systems.csv", "executiv
 
 
 SCANNERS = {"trivy", "grype", "osv"}
+DEEP_JS_TIMEOUT = 60  # seconds per file
 
 
 SUBCOMMANDS = {"scan", "doctor", "verify"}
@@ -222,6 +223,13 @@ def build_parser() -> argparse.ArgumentParser:
                         "publisher). With --path to one browser extension (.crx or its folder): an older version "
                         "(permissions and sites added or removed, new code signals and web hosts, a changed update "
                         "address, author or homepage)")
+    s.add_argument("--deep-js", action="store_true",
+                   help="with browser extensions: also read minified script files that name no known library and "
+                        "start with no banner comment, with retire.js's patterns for minified code, to find "
+                        "JavaScript libraries copied into them (slower; shows progress)")
+    s.add_argument("--deep-js-timeout", type=int, metavar="SECONDS",
+                   help=f"with --deep-js: stop reading a file after this many seconds and report it as not checked "
+                        f"(default {DEEP_JS_TIMEOUT}, 1 to 3600)")
     s.add_argument("--include-kernel-headers", action="store_true",
                    help="for a container image, count kernel CVEs on kernel header packages (linux-libc-dev...) in lag "
                         "and likelihood; for other targets they always count")

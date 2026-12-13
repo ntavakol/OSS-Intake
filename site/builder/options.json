@@ -540,6 +540,30 @@
     {
      "choices": null,
      "default": false,
+     "dest": "deep_js",
+     "exclusive_group": null,
+     "flag": "--deep-js",
+     "help": "with browser extensions: also read minified script files that name no known library and start with no banner comment, with retire.js's patterns for minified code, to find JavaScript libraries copied into them (slower; shows progress)",
+     "kind": "flag",
+     "metavar": null,
+     "required": false,
+     "upper": false
+    },
+    {
+     "choices": null,
+     "default": null,
+     "dest": "deep_js_timeout",
+     "exclusive_group": null,
+     "flag": "--deep-js-timeout",
+     "help": "with --deep-js: stop reading a file after this many seconds and report it as not checked (default 60, 1 to 3600)",
+     "kind": "int",
+     "metavar": "SECONDS",
+     "required": false,
+     "upper": false
+    },
+    {
+     "choices": null,
+     "default": false,
      "dest": "include_kernel_headers",
      "exclusive_group": null,
      "flag": "--include-kernel-headers",
