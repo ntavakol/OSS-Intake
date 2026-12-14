@@ -5,6 +5,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-14
+
+JavaScript libraries copied into extensions as plain files are now recognised and checked, with `--deep-js` for
+minified files whose banner was removed. Also: a warning when an image's base OS is end of life, and a clearer
+reason why Bioconductor packages are not checked. Reviewed independently before release.
+
 ### Added
 
 - An image whose OS release is end of life (Trivy's `EOSL`) gets a warning at the top of the report: its vendor
