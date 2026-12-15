@@ -12,10 +12,12 @@ SHA-1 of its content, or a regular expression over its content. This keeps, for 
   a time limit, since some take time that grows with the square of a line's length;
 - replace: retire.js's "filecontentreplace" patterns (also --deep-js only), as (pattern, replacement);
 - filename, hashes: as retire.js has them;
-- npm: the npm package OSV is asked about (retire.js's npmname, else its key when that is a valid npm name), and
+- npm: the npm package OSV is asked about (retire.js's npmname, else its key when that is a valid npm name; or the
+  first name in NPM_NAMES below), npm_also: other npm names it is published under, asked of OSV too, and
   osv: whether it is asked. A library whose advisories in retire.js have no GitHub advisory ID is not in OSV's npm
   data, or not under that name; for those, vulnerabilities keeps retire.js's own version ranges. For a library that
-  is asked, vulnerabilities keeps the advisories with no GitHub advisory ID, which OSV does not have.
+  is asked, vulnerabilities keeps the advisories retire.js gives no GitHub advisory ID for, one entry per CVE, with
+  the CVEs in CVES below added, so that each merges with OSV's advisory for the same CVE.
 JavaScript patterns that Python's re cannot compile are left out and counted. The output records the commit.
 """
 
@@ -35,6 +37,21 @@ COMMENT_START = re.compile(r"^\^?(?:/\\\*|/\*|\\/\\\*|\s*\\\*|\s\*|//|\\/\\/|\(\
 NPM_NAME = re.compile(r"^(?:@[a-z0-9-~][a-z0-9-._~]*/)?[a-z0-9-~][a-z0-9-._~]*$")
 LEAVE_OUT = {"retire-example", "dont check"}  # retire.js's own test entry; a list of page addresses only
 IDENTIFIERS = ("summary", "CVE", "githubID", "retid", "bug", "issue")
+# Libraries published under more than one npm name, for retire.js's key: the first name is the current one, which
+# findings are reported under (its versions and release dates are looked up); OSV is asked about every name.
+NPM_NAMES = {
+    "ckeditor": ["ckeditor4", "ckeditor"],  # npm's ckeditor stops at 4.12.1; ckeditor4 starts at 4.13.0
+}
+# CVEs for retire.js entries that name none: (key, retid) -> CVE -> the page that confirms it. Only where a source
+# names the CVE for the bug the entry describes: a wrong CVE would hide a real advisory. Left out on purpose:
+# ckeditor 20, which says only "XSS", fixed in 4.14.0, a release that fixed two.
+CVES: dict[tuple[str, str], dict[str, str]] = {
+    # XSS by pasting into the Color Button dialog, the one security fix in 4.15.1.
+    ("ckeditor", "19"): {"CVE-2020-27193": "https://osv.dev/vulnerability/GHSA-4m44-5j2g-xf64"},
+    # ReDoS in the Autolink plugin (first) and in the Advanced Tab for Dialogs plugin (second), fixed in 4.16.0.
+    ("ckeditor", "21"): {"CVE-2021-26272": "https://osv.dev/vulnerability/GHSA-wpvm-wqr4-p7cw",
+                         "CVE-2021-26271": "https://osv.dev/vulnerability/GHSA-jv4c-7jqq-m34x"},
+}
 
 
 def _compile(pattern: str, skipped: list[str], where: str) -> str | None:
@@ -67,6 +84,30 @@ def _replace(pattern: str, skipped: list[str], where: str) -> list[str] | None:
     return [py, repl]
 
 
+def stale(repo: dict) -> list[str]:
+    """Corrections above that no longer match retire.js's data, each to be looked at and changed or removed."""
+    out = [f"NPM_NAMES: retire.js has no library {key}" for key in NPM_NAMES if key not in repo]
+    for key, retid in CVES:
+        ids = [v.get("identifiers") or {} for v in (repo.get(key) or {}).get("vulnerabilities") or []]
+        entry = next((i for i in ids if i.get("retid") == retid), None)
+        if entry is None:
+            out.append(f"CVES: retire.js's {key} has no entry {retid}")
+        elif entry.get("CVE") or entry.get("githubID"):
+            out.append(f"CVES: retire.js's {key} entry {retid} now has identifiers of its own")
+    return out
+
+
+def _per_cve(key: str, vulns: list[dict]) -> list[dict]:
+    """The entries with the CVEs in CVES added, and an entry for several CVEs split into one for each: OSV has an
+    advisory for each, and two CVEs on one row would make each an alias of the other."""
+    out = []
+    for v in vulns:
+        ids = v["identifiers"]
+        cves = ids.get("CVE") or list(CVES.get((key, ids.get("retid") or ""), {}))
+        out += [{**v, "identifiers": {**ids, "CVE": [c]}} for c in cves] or [v]
+    return out
+
+
 def build(repo: dict, commit: str, date: str) -> dict:
     skipped: list[str] = []
     libraries: dict[str, dict] = {}
@@ -95,11 +136,17 @@ def build(repo: dict, commit: str, date: str) -> dict:
         base = entry.get("basePurl") or ""
         name = entry.get("npmname") or (base[len("pkg:npm/"):] if base.startswith("pkg:npm/") else "") or key
         npm = name if NPM_NAME.match(name) and (not base or base.startswith("pkg:npm/")) else ""
+        names = NPM_NAMES.get(key) or [npm]
+        npm = names[0]
         ghsa = any((v.get("identifiers") or {}).get("githubID") for v in vulns)
         lib["npm"] = npm
+        if names[1:]:
+            lib["npm_also"] = names[1:]
         lib["osv"] = bool(npm) and (ghsa or not vulns)
-        # For a library asked of OSV, the advisories with no GitHub advisory ID, which OSV's npm data does not have.
+        # For a library asked of OSV, the advisories retire.js gives no GitHub advisory ID for.
         kept = [v for v in vulns if not lib["osv"] or not (v.get("identifiers") or {}).get("githubID")]
+        if lib["osv"]:
+            kept = _per_cve(key, kept)
         if kept:
             lib["vulnerabilities"] = [
                 {k: v[k] for k in ("atOrAbove", "below", "excludes", "severity") if k in v}
@@ -130,6 +177,11 @@ def main(argv: list[str]) -> int:
     commit, date = subprocess.run(git, check=True, capture_output=True, text=True).stdout.split()  # noqa: S603
     with open(source, encoding="utf-8") as fh:
         repo = json.load(fh)
+    problems = stale(repo)
+    if problems:
+        print("Corrections in this script that no longer match retire.js (jslibs.json not written):",
+              *problems, sep="\n  ", file=sys.stderr)
+        return 1
     out = build(repo, commit, date)
     with open(OUT, "w", encoding="utf-8", newline="\n") as fh:
         json.dump(out, fh, indent=1, ensure_ascii=False)

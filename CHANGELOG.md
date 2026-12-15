@@ -5,6 +5,15 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- CKEditor 4 copied into an extension is looked up in OSV as `ckeditor4` as well as `ckeditor`. npm's `ckeditor`
+  stops at 4.12.1, so most of its advisories were missed: 4.22.1 was reported with none, and has five. Findings are
+  now reported under `ckeditor4`, so a decision made in 0.26.0 for a copied `ckeditor` has to be made again.
+- For any copied library, when OSV and retire.js's version ranges both report an advisory, its row now shows OSV's
+  title and link instead of retire.js's, and no longer says that OSV does not have it.
+- A retire.js entry that names two CVEs, for a library asked of OSV, is now a row for each.
+
 ## [0.26.0] - 2026-12-14
 
 JavaScript libraries copied into extensions as plain files are now recognised and checked, with `--deep-js` for

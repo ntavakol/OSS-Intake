@@ -496,13 +496,13 @@ def test_no_false_warning_that_osv_was_not_queried_when_it_was_for_copied_librar
 
 
 def test_advisories_osv_cannot_have_still_come_from_retire_js_for_a_library_osv_is_asked_about():
-    """ckeditor is asked of OSV, but 14 of retire.js's 15 ckeditor advisories have no GitHub advisory ID, so OSV
-    does not have them: they come from retire.js's ranges, under the same package URL so rows that share a CVE
-    with an OSV advisory merge with it."""
+    """ckeditor is asked of OSV, but retire.js gives no GitHub advisory ID for 14 of its 15 ckeditor advisories:
+    they come from retire.js's ranges, under the package URL findings are reported under (ckeditor4, its current npm
+    name), so rows that share a CVE with an OSV advisory merge with it."""
     purls, ranged = jslibs.lookups([("ext/ckeditor.js", {"library": "ckeditor", "version": "4.5.0"})])
-    assert list(purls) == ["pkg:npm/ckeditor@4.5.0"]
+    assert list(purls) == ["pkg:npm/ckeditor4@4.5.0"]
     assert len(ranged) >= 5
-    assert {f.purl for f in ranged} == {"pkg:npm/ckeditor@4.5.0"} and {f.package for f in ranged} == {"ckeditor"}
+    assert {f.purl for f in ranged} == {"pkg:npm/ckeditor4@4.5.0"} and {f.package for f in ranged} == {"ckeditor4"}
     assert not any(v.get("identifiers", {}).get("githubID")
                    for v in jslibs.data()["libraries"]["ckeditor"]["vulnerabilities"])
 
@@ -521,3 +521,181 @@ def test_the_refresh_script_keeps_the_advisories_osv_cannot_have_for_a_library_i
     lib = mod.build(repo, "a" * 40, "2026-12-11")["libraries"]["mixed"]
     assert lib["osv"] is True
     assert [v["identifiers"] for v in lib["vulnerabilities"]] == [{"CVE": ["CVE-2099-0002"]}]
+
+
+# ------------------------------------------------------------------------------- a library with two npm names
+
+class NamesHttp(OsvHttp):
+    """OSV with the given answers: npm package URL -> advisory IDs, and each advisory's record."""
+
+    def __init__(self, hits: dict[str, list[str]], records: dict[str, dict]) -> None:
+        super().__init__()
+        self.hits, self.records = hits, records
+
+    def post_json(self, url, body):
+        self._check(url)
+        purls = [q["package"]["purl"] for q in body["queries"]]
+        self.asked += purls
+        return 200, {"results": [{"vulns": [{"id": i} for i in self.hits.get(p, [])]} for p in purls]}
+
+    def get_json(self, url, params=None):
+        vid = url.rsplit("/", 1)[1]
+        if url == f"https://api.osv.dev/v1/vulns/{vid}" and vid in self.records:
+            self._check(url)
+            return 200, self.records[vid]
+        return super().get_json(url, params)
+
+
+def _advisory(vid: str, fixes: dict[str, str], *aliases: str) -> dict:
+    return {"id": vid, "aliases": list(aliases), "summary": f"synthetic advisory {vid}",
+            "database_specific": {"severity": "HIGH"},
+            "affected": [{"package": {"purl": f"pkg:npm/{name}"}, "ranges": [{"type": "SEMVER", "events": [
+                {"introduced": "0"}, {"fixed": fix}]}]} for name, fix in fixes.items()]}
+
+
+def ckeditor_rows(version: str, hits: dict[str, list[str]], *records: dict, files=("ext/ckeditor.js",)) -> list:
+    """The merged rows for a copied CKEditor, with OSV answering hits (npm name -> advisory IDs)."""
+    from types import SimpleNamespace
+
+    from oss_intake import merge, scanning
+
+    purls, ranged = jslibs.lookups([(t, {"library": "ckeditor", "version": version}) for t in files])
+    http = NamesHttp({f"pkg:npm/{n}@{version}": ids for n, ids in hits.items()}, {r["id"]: r for r in records})
+    warnings: list[str] = []
+    groups = scanning.library_findings(SimpleNamespace(offline=False), {"osv"}, http, {"osv": {}}, warnings, purls,
+                                       ranged)
+    assert not warnings
+    return merge.merge(*groups)
+
+
+def test_ckeditor_is_asked_of_osv_under_both_its_npm_names(tmp_path):
+    """npm's ckeditor stops at 4.12.1; later versions, and most advisories, are under ckeditor4."""
+    prof = tmp_path / "Default"
+    write_ext(prof / "Extensions" / ID_A / "1.0.0_0", MV3, **{"ckeditor-4.22.1.js": "var x;"})
+    http = NamesHttp({"pkg:npm/ckeditor4@4.22.1": ["GHSA-test-ck01-aaaa"]},
+                     {"GHSA-test-ck01-aaaa": _advisory("GHSA-test-ck01-aaaa", {"ckeditor4": "4.25.0"},
+                                                       "CVE-2099-0101")})
+    assert run(tmp_path, "--path", str(prof), http=http) == cli.EXIT_OK
+    assert {"pkg:npm/ckeditor@4.22.1", "pkg:npm/ckeditor4@4.22.1"} <= set(http.asked)
+    a = json.loads((tmp_path / "out" / "assessment.json").read_text(encoding="utf-8"))
+    rows = [f for f in a["findings"] if f["package"].startswith("ckeditor")]
+    assert [(f["id"], f["package"]) for f in rows] == [("CVE-2099-0101", "ckeditor4")]
+    assert a["browser_extensions"]["extensions"][0]["findings"]["total"] == 1
+
+
+def test_an_advisory_osv_lists_under_both_npm_names_is_one_row():
+    rec = _advisory("GHSA-test-ck02-aaaa", {"ckeditor": "4.30.0", "ckeditor4": "4.31.0"})
+    rows = ckeditor_rows("4.22.1", {"ckeditor": [rec["id"]], "ckeditor4": [rec["id"]]}, rec,
+                         files=("ext/a.js", "ext/b.js"))
+    assert [(f.vuln_id, f.package, f.purl) for f in rows] == [
+        ("GHSA-test-ck02-aaaa", "ckeditor4", "pkg:npm/ckeditor4@4.22.1")]
+    assert set(rows[0].target.split(";")) == {"ext/a.js", "ext/b.js"}
+    assert set(rows[0].fixed_versions) == {"4.30.0", "4.31.0"}  # each read under the name it was asked by
+
+
+def test_two_advisories_for_one_cve_one_under_each_npm_name_are_one_row():
+    old = _advisory("GHSA-test-ck03-aaaa", {"ckeditor": "4.30.0"}, "CVE-2099-0103")
+    new = _advisory("GHSA-test-ck03-bbbb", {"ckeditor4": "4.30.0"}, "CVE-2099-0103")
+    rows = ckeditor_rows("4.22.1", {"ckeditor": [old["id"]], "ckeditor4": [new["id"]]}, old, new)
+    assert [f.vuln_id for f in rows] == ["CVE-2099-0103"]
+    assert {old["id"], new["id"]} <= rows[0].aliases
+
+
+def test_an_advisory_from_osv_and_from_retire_js_ranges_is_one_row_with_osv_text():
+    """retire.js's entry 19 has no CVE; the refresh script adds the one its source names, so the two merge."""
+    rec = _advisory("GHSA-test-ck04-aaaa", {"ckeditor4": "4.15.1"}, "CVE-2020-27193")
+    rows = ckeditor_rows("4.15.0", {"ckeditor4": [rec["id"]]}, rec)
+    row = [f for f in rows if f.vuln_id == "CVE-2020-27193"]
+    assert len(row) == 1 and row[0].sources == {"osv", "retire.js"}
+    assert row[0].title == rec["summary"] and row[0].note == ""
+    assert not any(f.vuln_id == "RETIREJS-CKEDITOR-19" for f in rows)
+
+
+def test_a_retire_js_entry_for_two_cves_is_a_row_for_each():
+    """With both CVEs on one row, one would also be an alias of the other, and a decision on it would match both."""
+    a = _advisory("GHSA-test-ck05-aaaa", {"ckeditor4": "4.17.0"}, "CVE-2021-41164")
+    b = _advisory("GHSA-test-ck05-bbbb", {"ckeditor4": "4.17.0"}, "CVE-2021-41165")
+    rows = {f.vuln_id: f for f in ckeditor_rows("4.16.2", {"ckeditor4": [a["id"], b["id"]]}, a, b)}
+    for cve, other in (("CVE-2021-41164", "CVE-2021-41165"), ("CVE-2021-41165", "CVE-2021-41164")):
+        assert rows[cve].sources == {"osv", "retire.js"} and other not in rows[cve].aliases
+
+
+def test_a_retire_js_entry_no_source_gives_a_cve_for_stays_its_own_row():
+    """Entry 20 says only "XSS", fixed in 4.14.0, which fixed two: giving it either CVE would hide the other."""
+    rec = _advisory("GHSA-test-ck06-aaaa", {"ckeditor4": "4.14.0"}, "CVE-2020-9281")
+    ids = {f.vuln_id for f in ckeditor_rows("4.13.0", {"ckeditor4": [rec["id"]]}, rec)}
+    assert {"CVE-2020-9281", "RETIREJS-CKEDITOR-20"} <= ids
+
+
+def test_the_note_on_a_retire_js_row_does_not_say_osv_lacks_the_advisory():
+    """OSV can have it under another package's name (datatables for datatables.net)."""
+    found = jslibs.ranges_findings("jquery.datatables", "1.10.8", "x.js")
+    assert found and all("OSV does not have" not in f.note and "version ranges" in f.note for f in found)
+
+
+def test_a_library_with_one_npm_name_is_asked_once():
+    purls, _ = jslibs.lookups([("a.js", {"library": "jquery", "version": "3.4.1"}),
+                               ("b.js", {"library": "jquery", "version": "3.4.1"})])
+    assert jslibs.asked(purls) == {"pkg:npm/jquery@3.4.1": "pkg:npm/jquery@3.4.1"}
+
+
+def _refresh_script():
+    import importlib.util
+
+    path = Path(__file__).resolve().parent.parent / "scripts" / "refresh_jslibs.py"
+    spec = importlib.util.spec_from_file_location("refresh_jslibs", path)
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_the_refresh_script_applies_its_npm_names_and_cve_corrections(monkeypatch):
+    mod = _refresh_script()
+    monkeypatch.setattr(mod, "NPM_NAMES", {"lib": ["lib-new", "lib"]})
+    monkeypatch.setattr(mod, "CVES", {("lib", "7"): {"CVE-2099-0201": "https://example.com/1",
+                                                     "CVE-2099-0202": "https://example.com/2"}})
+    ex = {"filename": ["lib-(§§version§§)\\.js"]}
+    two = {"CVE": ["CVE-2099-0203", "CVE-2099-0204"]}
+    repo = {"lib": {"extractors": ex, "vulnerabilities": [
+                {"below": "1.0", "identifiers": {"githubID": "GHSA-test-aaaa-bbbb"}},
+                {"below": "2.0", "identifiers": {"retid": "7", "summary": "two bugs"}},
+                {"below": "3.0", "identifiers": two}, {"below": "4.0", "identifiers": {"retid": "8"}}]},
+            "unasked": {"extractors": ex, "vulnerabilities": [{"below": "3.0", "identifiers": two}]}}
+    assert mod.stale(repo) == []
+    libraries = mod.build(repo, "a" * 40, "2026-12-11")["libraries"]
+    lib = libraries["lib"]
+    assert lib["npm"] == "lib-new" and lib["npm_also"] == ["lib"] and lib["osv"] is True
+    assert [(v["below"], v["identifiers"].get("CVE")) for v in lib["vulnerabilities"]] == [
+        ("2.0", ["CVE-2099-0201"]), ("2.0", ["CVE-2099-0202"]), ("3.0", ["CVE-2099-0203"]),
+        ("3.0", ["CVE-2099-0204"]), ("4.0", None)]
+    assert "npm_also" not in libraries["unasked"]
+    assert [v["identifiers"]["CVE"] for v in libraries["unasked"]["vulnerabilities"]] == [two["CVE"]]  # as before
+
+
+@pytest.mark.parametrize(("identifiers", "problem"), [
+    ({"retid": "8"}, "no entry 7"),
+    ({"retid": "7", "CVE": ["CVE-2099-0209"]}, "now has identifiers of its own"),
+    ({"retid": "7", "githubID": "GHSA-test-aaaa-cccc"}, "now has identifiers of its own"),
+])
+def test_the_refresh_script_stops_at_a_correction_retire_js_no_longer_needs(
+        tmp_path, monkeypatch, capsys, identifiers, problem):
+    from types import SimpleNamespace
+
+    mod = _refresh_script()
+    monkeypatch.setattr(mod, "NPM_NAMES", {})
+    monkeypatch.setattr(mod, "CVES", {("lib", "7"): {"CVE-2099-0201": "https://example.com/1"}})
+    monkeypatch.setattr(mod, "OUT", tmp_path / "jslibs.json")
+    monkeypatch.setattr(mod.subprocess, "run", lambda *a, **k: SimpleNamespace(stdout="a" * 40 + " 2026-12-11"))
+    (tmp_path / "repository").mkdir()
+    (tmp_path / mod.SOURCE_FILE).write_text(json.dumps({"lib": {
+        "extractors": {}, "vulnerabilities": [{"below": "2.0", "identifiers": identifiers}]}}), encoding="utf-8")
+    assert mod.main([str(tmp_path)]) == 1
+    assert problem in capsys.readouterr().err and not (tmp_path / "jslibs.json").exists()
+
+
+def test_every_cve_correction_names_the_page_that_confirms_it():
+    mod = _refresh_script()
+    assert mod.CVES and ("ckeditor", "20") not in mod.CVES
+    for cves in mod.CVES.values():
+        assert cves and all(c.startswith("CVE-") and u.startswith("https://") for c, u in cves.items())

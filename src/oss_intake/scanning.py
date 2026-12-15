@@ -11,8 +11,9 @@ import copy
 import json
 import tempfile
 from pathlib import Path
+from urllib.parse import unquote
 
-from . import checks, inputs, integrity, safewrite
+from . import checks, inputs, integrity, jslibs, safewrite
 from .http import HttpError
 from .models import parse_datetime
 from .options import UsageError, log
@@ -290,8 +291,9 @@ def run(args, chosen, out, net, scanners_meta, warnings):
 def library_findings(args, chosen, net, scanners_meta: dict, warnings: list[str], purls: dict[str, list[str]],
                      ranged: list) -> list[list]:
     """The JavaScript libraries recognised in browser extensions (browserext.library_lookups): those with an npm
-    name asked of OSV, one finding per file the library is in (merge joins them), and the others' findings from
-    retire.js's ranges, which need no network."""
+    name asked of OSV, one finding per file the library is in (merge joins them), and the findings from retire.js's
+    ranges, which need no network. A library with several npm names is asked under each, and its findings all carry
+    the one it is reported under, so merge joins them. OSV's come first: merge keeps the first one's text."""
     out = [ranged] if ranged else []
     if not purls:
         return out
@@ -303,14 +305,18 @@ def library_findings(args, chosen, net, scanners_meta: dict, warnings: list[str]
                         f"not looked up, as OSV was not queried ({why}): {names}")
         return out
     try:
-        found = osv_mod.scan(net, list(purls))
+        asked = jslibs.asked(purls)
+        found = osv_mod.scan(net, list(asked))
     except HttpError as exc:
         warnings.append(f"OSV lookup failed for the JavaScript libraries copied into the extensions, so they were not "
                         f"checked: {exc}")
         return out
     expanded = []
     for f in found:
-        for target in purls.get(f.purl or "", []):
+        reported = asked.get(f.purl or "", "")
+        if reported != f.purl:
+            f.purl, f.package = reported, unquote(reported[len("pkg:npm/"):].rpartition("@")[0])
+        for target in purls.get(reported, []):
             g = copy.deepcopy(f)
             g.target = target
             expanded.append(g)
@@ -318,8 +324,7 @@ def library_findings(args, chosen, net, scanners_meta: dict, warnings: list[str]
     detail = f"{len(purls)} copied JavaScript librar{'y' if len(purls) == 1 else 'ies'}"
     meta["detail"] = f"{meta['detail']}; {detail}" if meta.get("enabled") and meta.get("detail") else detail
     meta["enabled"] = True
-    out.append(expanded)
-    return out
+    return [expanded, *out]
 
 
 def run_govulncheck(args, trivy_report: dict, scanners_meta: dict, warnings: list[str]) -> dict:
