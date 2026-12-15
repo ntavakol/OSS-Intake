@@ -9,8 +9,9 @@ retire.js's patterns for minified code. Some of those take time that grows with 
 Python cannot stop a regular expression once it runs, so each file is read in a worker process that is ended when
 it passes the time limit (--deep-js-timeout).
 
-A library found is looked up in OSV by its npm package name; retire.js's own version ranges add the advisories OSV
-cannot give: those with no GitHub advisory ID, and every advisory for the few libraries OSV cannot be asked about.
+A library found is looked up in OSV by its npm package name, or names (CKEditor 4 is ckeditor4, once ckeditor);
+retire.js's own version ranges add the advisories it gives no GitHub advisory ID for, and every advisory for the few
+libraries OSV cannot be asked about.
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ import multiprocessing
 import re
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from functools import lru_cache, partial
 from importlib import resources
 from typing import IO
@@ -358,7 +359,28 @@ def npm_name(library: str) -> str:
 
 def purl(library: str, version: str) -> str:
     name = npm_name(library)
-    return f"pkg:npm/{name.replace('@', '%40')}@{version}" if name else ""
+    return _npm_purl(name, version) if name else ""
+
+
+def _npm_purl(name: str, version: str) -> str:
+    return f"pkg:npm/{name.replace('@', '%40')}@{version}"
+
+
+@lru_cache(maxsize=1)
+def _also() -> dict[str, list[str]]:
+    """npm name findings are reported under -> the library's other npm names."""
+    return {lib["npm"]: lib["npm_also"] for lib in data()["libraries"].values() if lib.get("npm_also")}
+
+
+def asked(purls: Iterable[str]) -> dict[str, str]:
+    """Every npm purl to ask OSV about for the purls lookups() gave, each with the purl its findings are reported
+    under: itself, or for another npm name of the same library, the purl given."""
+    out = {p: p for p in purls}
+    for p in list(out):
+        name, _, version = p[len("pkg:npm/"):].rpartition("@")
+        for other in _also().get(name.replace("%40", "@"), []):
+            out.setdefault(_npm_purl(other, version), p)
+    return out
 
 
 def _vuln_id(library: str, v: dict) -> tuple[str, set[str]]:
@@ -378,8 +400,8 @@ def _vuln_id(library: str, v: dict) -> tuple[str, set[str]]:
 
 def lookups(found: list[tuple[str, dict]]) -> tuple[dict[str, list[str]], list[Finding]]:
     """For (target path, recognised library) pairs: npm purl -> the files it is in, to ask OSV, and the findings
-    from retire.js's own ranges: all of them for a library OSV is not asked about, and for one it is, those with
-    no GitHub advisory ID (which OSV does not have)."""
+    from retire.js's own ranges: all of them for a library OSV is not asked about, and for one it is, those
+    retire.js gives no GitHub advisory ID for."""
     purls: dict[str, list[str]] = {}
     findings: list[Finding] = []
     for target, lib in found:
@@ -391,12 +413,13 @@ def lookups(found: list[tuple[str, dict]]) -> tuple[dict[str, list[str]], list[F
 
 
 def ranges_findings(library: str, version: str, target: str) -> list[Finding]:
-    """Findings from retire.js's own version ranges (data/jslibs.json keeps only those OSV cannot give). For a
-    library asked of OSV they carry its npm package URL, so a row that shares a CVE with an OSV advisory merges."""
+    """Findings from retire.js's own version ranges (data/jslibs.json keeps, for a library asked of OSV, those with
+    no GitHub advisory ID in retire.js). For such a library they carry its npm package URL, so a row that shares a
+    CVE with an OSV advisory merges."""
     lib = data()["libraries"].get(library) or {}
     p = purl(library, version)
     package = npm_name(library) or library
-    note = ("from retire.js's version ranges: an advisory with no GitHub advisory ID, which OSV does not have" if p
+    note = ("from retire.js's version ranges, which give no GitHub advisory ID for it" if p
             else "from retire.js's version ranges: OSV is not asked about this library")
     out = []
     for v in lib.get("vulnerabilities") or []:

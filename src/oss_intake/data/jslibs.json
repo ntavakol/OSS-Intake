@@ -665,7 +665,10 @@
     "ckeditor-([0-9][0-9.a-z_\\-]+)(\\.min)?\\.js"
    ],
    "hashes": {},
-   "npm": "ckeditor",
+   "npm": "ckeditor4",
+   "npm_also": [
+    "ckeditor"
+   ],
    "osv": true,
    "vulnerabilities": [
     {
@@ -741,6 +744,9 @@
      "severity": "medium",
      "identifiers": {
       "summary": "XSS-type attack inside CKEditor 4 by persuading a victim to paste a specially crafted HTML code into the Color Button dialog",
+      "CVE": [
+       "CVE-2020-27193"
+      ],
       "retid": "19"
      },
      "info": [
@@ -752,6 +758,23 @@
      "severity": "low",
      "identifiers": {
       "summary": "ReDoS vulnerability in Autolink plugin and Advanced Tab for Dialogs plugin",
+      "CVE": [
+       "CVE-2021-26272"
+      ],
+      "retid": "21"
+     },
+     "info": [
+      "https://ckeditor.com/cke4/release/CKEditor-4.16.0"
+     ]
+    },
+    {
+     "below": "4.16.0",
+     "severity": "low",
+     "identifiers": {
+      "summary": "ReDoS vulnerability in Autolink plugin and Advanced Tab for Dialogs plugin",
+      "CVE": [
+       "CVE-2021-26271"
+      ],
       "retid": "21"
      },
      "info": [
@@ -803,7 +826,20 @@
      "identifiers": {
       "summary": "XSS vulnerabilities in the core module",
       "CVE": [
-       "CVE-2021-41164",
+       "CVE-2021-41164"
+      ]
+     },
+     "info": [
+      "https://github.com/ckeditor/ckeditor4/security/advisories/GHSA-7h26-63m7-qhf2",
+      "https://github.com/ckeditor/ckeditor4/security/advisories/GHSA-pvmx-g8h5-cprj"
+     ]
+    },
+    {
+     "below": "4.17.0",
+     "severity": "medium",
+     "identifiers": {
+      "summary": "XSS vulnerabilities in the core module",
+      "CVE": [
        "CVE-2021-41165"
       ]
      },
