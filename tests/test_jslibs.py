@@ -497,12 +497,12 @@ def test_no_false_warning_that_osv_was_not_queried_when_it_was_for_copied_librar
 
 def test_advisories_osv_cannot_have_still_come_from_retire_js_for_a_library_osv_is_asked_about():
     """ckeditor is asked of OSV, but retire.js gives no GitHub advisory ID for 14 of its 15 ckeditor advisories:
-    they come from retire.js's ranges, under the package URL findings are reported under (ckeditor4, its current npm
-    name), so rows that share a CVE with an OSV advisory merge with it."""
+    they come from retire.js's ranges, under the package URL findings are reported under (ckeditor, the npm name
+    that has 4.5.0), so rows that share a CVE with an OSV advisory merge with it."""
     purls, ranged = jslibs.lookups([("ext/ckeditor.js", {"library": "ckeditor", "version": "4.5.0"})])
-    assert list(purls) == ["pkg:npm/ckeditor4@4.5.0"]
+    assert list(purls) == ["pkg:npm/ckeditor@4.5.0"]
     assert len(ranged) >= 5
-    assert {f.purl for f in ranged} == {"pkg:npm/ckeditor4@4.5.0"} and {f.package for f in ranged} == {"ckeditor4"}
+    assert {f.purl for f in ranged} == {"pkg:npm/ckeditor@4.5.0"} and {f.package for f in ranged} == {"ckeditor"}
     assert not any(v.get("identifiers", {}).get("githubID")
                    for v in jslibs.data()["libraries"]["ckeditor"]["vulnerabilities"])
 
@@ -699,3 +699,122 @@ def test_every_cve_correction_names_the_page_that_confirms_it():
     assert mod.CVES and ("ckeditor", "20") not in mod.CVES
     for cves in mod.CVES.values():
         assert cves and all(c.startswith("CVE-") and u.startswith("https://") for c, u in cves.items())
+
+
+# ----------------------------------------------- the npm name by version: ckeditor before 4.13.0, ckeditor4 from it
+
+class NpmHttp(NamesHttp):
+    """NamesHttp, and deps.dev with ckeditor's versions up to 4.12.1 and ckeditor4's from 4.13.0."""
+
+    def __init__(self, hits: dict[str, list[str]], *records: dict) -> None:
+        super().__init__(hits, {r["id"]: r for r in records})
+        self.published = {"ckeditor": {"4.11.0": "2018-11-08T00:00:00Z", "4.12.1": "2019-06-26T00:00:00Z"},
+                          "ckeditor4": {"4.14.0": "2020-03-10T00:00:00Z", "4.21.0": "2023-03-20T00:00:00Z",
+                                        "4.22.0": "2023-05-11T00:00:00Z"}}
+
+    def get_json(self, url, params=None):
+        base = "https://api.deps.dev/v3/systems/npm/packages/"
+        name, _, version = url.removeprefix(base).partition("/versions/")
+        if not url.startswith(base) or name not in self.published:
+            return super().get_json(url, params)
+        self._check(url)
+        dates = self.published[name]
+        if version:
+            return (200, {"publishedAt": dates[version]}) if version in dates else (404, None)
+        return 200, {"versions": [{"versionKey": {"version": v}, "isDefault": v == list(dates)[-1], "publishedAt": d}
+                                  for v, d in dates.items()]}
+
+
+def scan_copied_ckeditor(tmp_path, version: str, http, trivy_results: list | None = None) -> dict:
+    """The assessment of an extension with a copied CKEditor; Trivy found only trivy_results, and Grype nothing."""
+    prof, trivy, grype = tmp_path / "Default", tmp_path / "trivy.json", tmp_path / "grype.json"
+    trivy.write_text(json.dumps({"SchemaVersion": 2, "ArtifactName": "x", "ArtifactType": "filesystem",
+                                 "Results": trivy_results or []}), encoding="utf-8")
+    grype.write_text(json.dumps({"matches": [], "source": {}, "descriptor": {"name": "grype"}}), encoding="utf-8")
+    write_ext(prof / "Extensions" / ID_A / "1.0.0_0", MV3, **{f"ckeditor-{version}.js": "var x;"})
+    assert run(tmp_path, "--path", str(prof), "--from-trivy-json", str(trivy), "--from-grype-json", str(grype),
+               http=http) == cli.EXIT_OK
+    return json.loads((tmp_path / "out" / "assessment.json").read_text(encoding="utf-8"))
+
+
+def test_the_upgrade_check_asks_osv_under_every_npm_name_the_library_has(tmp_path):
+    """An advisory OSV has only under ckeditor, with no fix, is still there at the fix and at the latest version,
+    which npm has only as ckeditor4: neither may read as "0 known"."""
+    unfixed = _advisory("GHSA-test-ck07-aaaa", {}, "CVE-2099-0107")
+    http = NpmHttp({f"pkg:npm/ckeditor@{v}": [unfixed["id"]] for v in ("4.10.0", "4.21.0", "4.22.0")}, unfixed)
+    a = scan_copied_ckeditor(tmp_path, "4.10.0", http)
+    row = next(r for r in a["upgrades"]["rows"] if r["package"].startswith("ckeditor"))
+    assert (row["upgrade_to"], row["latest"]) == ("4.21.0", "4.22.0")
+    assert row["upgrade_left"]["total"] == 1 and row["latest_left"]["total"] == 1
+    assert a["upgrades"]["fix_clears_all"] == 0
+
+
+def test_a_copied_ckeditor_and_an_installed_one_of_the_same_version_are_one_row(tmp_path):
+    where = f"Extensions/{ID_A}/1.0.0_0/"
+    ident = {"PURL": "pkg:npm/ckeditor@4.11.0"}
+    installed = [{
+        "Target": "Node.js", "Class": "lang-pkgs", "Type": "node-pkg",
+        "Packages": [{"Name": "ckeditor", "Version": "4.11.0", "Identifier": ident}],
+        "Vulnerabilities": [{"VulnerabilityID": "CVE-2023-28439", "PkgName": "ckeditor", "InstalledVersion": "4.11.0",
+                             "PkgPath": where + "node_modules/ckeditor/package.json", "PkgIdentifier": ident,
+                             "Severity": "MEDIUM", "FixedVersion": "4.21.0"}]}]
+    a = scan_copied_ckeditor(tmp_path, "4.11.0", NpmHttp({}), installed)
+    rows = [f for f in a["findings"] if f["id"] == "CVE-2023-28439"]
+    assert [(f["package"], f["sources"]) for f in rows] == [("ckeditor", "retire.js;trivy")]
+    assert set(rows[0]["target"].split(";")) == {where + "node_modules/ckeditor/package.json",
+                                                 where + "ckeditor-4.11.0.js"}
+    assert [r["package"] for r in a["upgrades"]["rows"] if r["package"].startswith("ckeditor")] == ["ckeditor"]
+
+
+def test_a_fix_date_is_looked_up_under_the_npm_name_that_has_the_fix_version(tmp_path):
+    """Installed 4.10.0: a fix in 4.11.0 was published as ckeditor, one in 4.14.0 as ckeditor4."""
+    rec = _advisory("GHSA-test-ck08-aaaa", {"ckeditor": "4.11.0"}, "CVE-2099-0108")
+    a = scan_copied_ckeditor(tmp_path, "4.10.0", NpmHttp({"pkg:npm/ckeditor@4.10.0": [rec["id"]]}, rec))
+    dates = {f["id"]: (f["fix_version_used"], f["fix_published"]) for f in a["findings"]}
+    assert dates["RETIREJS-CKEDITOR-20"] == ("4.14.0", "2020-03-10")
+    assert dates["CVE-2099-0108"] == ("4.11.0", "2018-11-08")
+
+
+@pytest.mark.parametrize(("version", "name"), [
+    ("4.5.0", "ckeditor"), ("4.12.1", "ckeditor"), ("4.13.0", "ckeditor4"), ("4.22.1", "ckeditor4")])
+def test_ckeditor_is_reported_under_the_npm_name_that_has_the_version(version, name):
+    purls, ranged = jslibs.lookups([("ext/ckeditor.js", {"library": "ckeditor", "version": version})])
+    assert list(purls) == [f"pkg:npm/{name}@{version}"]
+    assert {f.package for f in ranged} <= {name} and {f.purl for f in ranged} <= {f"pkg:npm/{name}@{version}"}
+    assert set(jslibs.asked(purls)) == {f"pkg:npm/ckeditor@{version}", f"pkg:npm/ckeditor4@{version}"}
+
+
+def test_only_a_library_with_more_than_one_npm_name_is_looked_up_under_another():
+    renamed = {n for lib in jslibs.data()["libraries"].values() if lib.get("npm_also")
+               for n in (lib["npm"], *lib["npm_also"])}
+    assert renamed == {"ckeditor", "ckeditor4"}
+    for name in ("jquery", "ckeditor5", "@angular/core", "not-in-the-data"):
+        assert jslibs.name_at(name, "1.0.0") == jslibs.current_name(name) == name
+    for p in ("pkg:npm/jquery@3.4.1", "pkg:npm/%40angular/core@1.0.0", "pkg:pypi/ckeditor@4.10.0", "pkg:npm/ckeditor"):
+        assert jslibs.every_name(p) == [p]
+
+
+def test_the_refresh_script_and_the_data_agree_on_npm_names():
+    mod, libraries = _refresh_script(), jslibs.data()["libraries"]
+    assert set(mod.NPM_FROM) <= set(mod.NPM_NAMES)
+    assert {k: [lib["npm"], *lib["npm_also"]] for k, lib in libraries.items() if lib.get("npm_also")} == mod.NPM_NAMES
+    assert {k: lib["npm_from"] for k, lib in libraries.items() if "npm_from" in lib} == mod.NPM_FROM
+    repo = {"ckeditor": {"extractors": {"filename": ["ckeditor-(§§version§§)\\.js"]}, "vulnerabilities": []}}
+    assert mod.build(repo, "a" * 40, "2026-12-11")["libraries"]["ckeditor"]["npm_from"] == mod.NPM_FROM["ckeditor"]
+
+
+def test_two_rows_upgraded_to_one_version_each_count_every_advisory_once():
+    """ckeditor 4.10.0 and ckeditor4 4.15.0 both go to 4.21.0: each row has what OSV has under both names, and one
+    advisory listed under both, or two for one CVE, counts once."""
+    from oss_intake import upgrade
+
+    both = _advisory("GHSA-test-ck09-aaaa", {})
+    old, new = _advisory("GHSA-test-ck09-bbbb", {}, "CVE-2099-0109"), _advisory("GHSA-test-ck09-cccc", {},
+                                                                                "CVE-2099-0109")
+    http = NpmHttp({"pkg:npm/ckeditor@4.21.0": [both["id"], old["id"]],
+                    "pkg:npm/ckeditor4@4.21.0": [both["id"], new["id"]]}, both, old, new)
+    rows = [{"purl": f"pkg:npm/{n}@{v}", "version": v, "upgrade_to": "4.21.0", "malicious": False, "findings": 3,
+             "critical": 0} for n, v in (("ckeditor", "4.10.0"), ("ckeditor4", "4.15.0"))]
+    upgrade.enrich(http, rows, latest=False)
+    assert [r["upgrade_left"]["total"] for r in rows] == [2, 2]
+    assert sorted(http.asked) == ["pkg:npm/ckeditor4@4.21.0", "pkg:npm/ckeditor@4.21.0"]

@@ -669,6 +669,7 @@
    "npm_also": [
     "ckeditor"
    ],
+   "npm_from": "4.13.0",
    "osv": true,
    "vulnerabilities": [
     {

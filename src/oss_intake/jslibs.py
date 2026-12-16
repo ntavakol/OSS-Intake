@@ -9,7 +9,7 @@ retire.js's patterns for minified code. Some of those take time that grows with 
 Python cannot stop a regular expression once it runs, so each file is read in a worker process that is ended when
 it passes the time limit (--deep-js-timeout).
 
-A library found is looked up in OSV by its npm package name, or names (CKEditor 4 is ckeditor4, once ckeditor);
+A library found is looked up in OSV by its npm package name, or names (CKEditor 4 is ckeditor4, before 4.13.0 ckeditor);
 retire.js's own version ranges add the advisories it gives no GitHub advisory ID for, and every advisory for the few
 libraries OSV cannot be asked about.
 """
@@ -28,6 +28,7 @@ from importlib import resources
 from typing import IO
 
 from .models import Finding
+from .versions import compare
 
 BANNER_CHARS = 2048
 SCRIPT_SUFFIXES = (".js", ".mjs", ".cjs")
@@ -358,8 +359,9 @@ def npm_name(library: str) -> str:
 
 
 def purl(library: str, version: str) -> str:
+    """The npm package URL its findings are reported under, or "" when OSV is not asked about the library."""
     name = npm_name(library)
-    return _npm_purl(name, version) if name else ""
+    return _npm_purl(name_at(name, version), version) if name else ""
 
 
 def _npm_purl(name: str, version: str) -> str:
@@ -367,9 +369,40 @@ def _npm_purl(name: str, version: str) -> str:
 
 
 @lru_cache(maxsize=1)
-def _also() -> dict[str, list[str]]:
-    """npm name findings are reported under -> the library's other npm names."""
-    return {lib["npm"]: lib["npm_also"] for lib in data()["libraries"].values() if lib.get("npm_also")}
+def _renamed() -> dict[str, tuple[list[str], str]]:
+    """For a library published under more than one npm name, each of its names -> (every name, the current one first;
+    the first version published under the current one). Every other npm package is left out."""
+    out = {}
+    for lib in data()["libraries"].values():
+        if lib.get("npm_also"):
+            names = [lib["npm"], *lib["npm_also"]]
+            out.update({n: (names, lib.get("npm_from", "")) for n in names})
+    return out
+
+
+def name_at(name: str, version: str) -> str:
+    """The npm name that has this version of the package: ckeditor 4.14.0 is only there as ckeditor4, and ckeditor4
+    4.11.0 only as ckeditor. Any package with one name keeps it."""
+    if name not in _renamed():
+        return name
+    names, first = _renamed()[name]
+    return names[1] if first and compare(version, first) < 0 else names[0]
+
+
+def current_name(name: str) -> str:
+    """The npm name new versions of the package are published under: its own, unless it was renamed."""
+    return _renamed()[name][0][0] if name in _renamed() else name
+
+
+def every_name(p: str) -> list[str]:
+    """The package URL, then the same version under each other npm name of the library. Only a library with more
+    than one npm name has others."""
+    if not p.startswith("pkg:npm/"):
+        return [p]
+    name, _, version = p[len("pkg:npm/"):].rpartition("@")
+    name = name.replace("%40", "@")
+    names = _renamed()[name][0] if name in _renamed() else []
+    return [p, *(_npm_purl(n, version) for n in names if n != name)]
 
 
 def asked(purls: Iterable[str]) -> dict[str, str]:
@@ -377,9 +410,8 @@ def asked(purls: Iterable[str]) -> dict[str, str]:
     under: itself, or for another npm name of the same library, the purl given."""
     out = {p: p for p in purls}
     for p in list(out):
-        name, _, version = p[len("pkg:npm/"):].rpartition("@")
-        for other in _also().get(name.replace("%40", "@"), []):
-            out.setdefault(_npm_purl(other, version), p)
+        for other in every_name(p):
+            out.setdefault(other, p)
     return out
 
 
@@ -418,7 +450,7 @@ def ranges_findings(library: str, version: str, target: str) -> list[Finding]:
     CVE with an OSV advisory merges."""
     lib = data()["libraries"].get(library) or {}
     p = purl(library, version)
-    package = npm_name(library) or library
+    package = name_at(npm_name(library), version) or library
     note = ("from retire.js's version ranges, which give no GitHub advisory ID for it" if p
             else "from retire.js's version ranges: OSV is not asked about this library")
     out = []
