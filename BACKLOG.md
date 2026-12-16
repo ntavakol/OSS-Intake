@@ -36,6 +36,7 @@ does once running is behaviour analysis, which belongs to Ashprint, a separate p
 - Downloading an extension by its store ID.
 - Store metadata: owner changes, ratings, removal from the store.
 - Lookalike extensions: names and icons that copy a known extension's.
+- A `ckeditor` row below 4.13.0 should say that the suggested upgrade is published as `ckeditor4` (agreed 16 Dec).
 - Installed extensions: check their files against the store-signed `_metadata/verified_contents.json`, to see
   whether they were changed after install.
 
