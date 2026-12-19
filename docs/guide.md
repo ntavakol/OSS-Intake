@@ -391,7 +391,8 @@ Each extension is reported with:
   comment in the first 2 KB of a `.js` file (`/*! jQuery v3.4.1 ...`), or by the file's exact content (SHA-1).
   Each library found is looked up in OSV by its npm package name and its findings are counted against the
   extension, under the file. CKEditor 4 is looked up under both its npm names, `ckeditor4` and the older `ckeditor`,
-  and reported under the one npm has that version under: `ckeditor` before 4.13.0, `ckeditor4` from it. Its fix
+  and reported under the one npm has that version under: `ckeditor` before 4.13.0, `ckeditor4` from it. One
+  installed from npm, or listed in an inventory, is looked up under both too and keeps its own name. Its fix
   dates, latest release and the upgrade check allow for both names. retire.js's own version ranges add to this:
   every advisory for the few libraries OSV cannot be asked about (no GitHub advisory for them in retire.js's data, or no npm name), and for
   the others, the advisories retire.js gives no GitHub advisory ID for. A row that shares a CVE with an OSV advisory is merged

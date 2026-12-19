@@ -15,7 +15,7 @@ from urllib.parse import unquote
 
 from . import checks, inputs, integrity, jslibs, safewrite
 from .http import HttpError
-from .models import parse_datetime
+from .models import Finding, parse_datetime
 from .options import UsageError, log
 from .scanners import ReportShapeError, ScannerError, check_report, find_executable, load_json_bytes
 from .scanners import govulncheck as govuln_mod
@@ -210,7 +210,7 @@ def run(args, chosen, out, net, scanners_meta, warnings):
         labels = {e["purl"]: e["labels"] for e in args.inventory}
         if net:
             try:
-                found = osv_mod.scan(net, list(labels), args.os_queries)
+                found = osv_every_name(net, list(labels), args.os_queries)
             except HttpError as exc:
                 # OSV is the only source here: a report without it would read as clean. Runtime failure: exit 1.
                 raise ScannerError(f"OSV lookup failed, so the inventory could not be checked: {exc}") from None
@@ -259,7 +259,7 @@ def run(args, chosen, out, net, scanners_meta, warnings):
         purls = osv_mod.purls_from_trivy(trivy_report)
         unlisted = osv_mod.unlisted_language_results(trivy_report)
         try:
-            o = osv_mod.scan(net, purls)
+            o = osv_every_name(net, purls)
             groups.append(o)
             scanners_meta["osv"] = {"enabled": True, "detail": f"{len(purls)} packages queried"}
             args.malicious_check = checks.state(
@@ -286,6 +286,30 @@ def run(args, chosen, out, net, scanners_meta, warnings):
     if getattr(args, "js_lookups", None):
         groups += library_findings(args, chosen, net, scanners_meta, warnings, *args.js_lookups)
     return trivy_report, groups, scan_info
+
+
+def _report_as(f: Finding, purl: str) -> None:
+    """Put a finding OSV gave for one npm name of a library under another: purl, the same version's package URL."""
+    f.purl, f.package = purl, unquote(purl[len("pkg:npm/"):].rpartition("@")[0])
+
+
+def osv_every_name(net, purls: list[str], os_queries: dict[str, dict] | None = None) -> list[Finding]:
+    """osv.scan for packages installed or listed, with a library that has several npm names (jslibs: CKEditor 4)
+    asked under each, as upgrade.enrich asks. Its findings carry the package URL given, so they stay with the
+    package's row and merge with what Trivy and Grype found; merge joins an advisory listed under both names."""
+    given: dict[str, list[str]] = {}
+    for p in dict.fromkeys(purls):
+        for name in jslibs.every_name(p):
+            given.setdefault(name, []).append(p)
+    out = []
+    for f in osv_mod.scan(net, list(given), os_queries):
+        for p in given.get(f.purl or "", []):
+            g = f
+            if p != f.purl:
+                g = copy.deepcopy(f)
+                _report_as(g, p)
+            out.append(g)
+    return out
 
 
 def library_findings(args, chosen, net, scanners_meta: dict, warnings: list[str], purls: dict[str, list[str]],
@@ -315,7 +339,7 @@ def library_findings(args, chosen, net, scanners_meta: dict, warnings: list[str]
     for f in found:
         reported = asked.get(f.purl or "", "")
         if reported != f.purl:
-            f.purl, f.package = reported, unquote(reported[len("pkg:npm/"):].rpartition("@")[0])
+            _report_as(f, reported)
         for target in purls.get(reported, []):
             g = copy.deepcopy(f)
             g.target = target
