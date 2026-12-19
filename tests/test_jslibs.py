@@ -725,7 +725,7 @@ class NpmHttp(NamesHttp):
                                   for v, d in dates.items()]}
 
 
-def scan_copied_ckeditor(tmp_path, version: str, http, trivy_results: list | None = None) -> dict:
+def scan_copied_ckeditor(tmp_path, version: str, http, trivy_results: list | None = None, *args: str) -> dict:
     """The assessment of an extension with a copied CKEditor; Trivy found only trivy_results, and Grype nothing."""
     prof, trivy, grype = tmp_path / "Default", tmp_path / "trivy.json", tmp_path / "grype.json"
     trivy.write_text(json.dumps({"SchemaVersion": 2, "ArtifactName": "x", "ArtifactType": "filesystem",
@@ -733,7 +733,7 @@ def scan_copied_ckeditor(tmp_path, version: str, http, trivy_results: list | Non
     grype.write_text(json.dumps({"matches": [], "source": {}, "descriptor": {"name": "grype"}}), encoding="utf-8")
     write_ext(prof / "Extensions" / ID_A / "1.0.0_0", MV3, **{f"ckeditor-{version}.js": "var x;"})
     assert run(tmp_path, "--path", str(prof), "--from-trivy-json", str(trivy), "--from-grype-json", str(grype),
-               http=http) == cli.EXIT_OK
+               *args, http=http) == cli.EXIT_OK
     return json.loads((tmp_path / "out" / "assessment.json").read_text(encoding="utf-8"))
 
 
@@ -844,3 +844,17 @@ def test_an_installed_ckeditor_is_asked_of_osv_under_both_its_npm_names(tmp_path
         {"Name": "ckeditor", "Version": "4.12.1", "Identifier": {"PURL": "pkg:npm/ckeditor@4.12.1"}}]}]
     a = scan_copied_ckeditor(tmp_path, "4.22.0", NpmHttp(hits, old, new, also), installed)
     assert {(f["package"], f["id"]) for f in a["findings"] if f["installed"] == "4.12.1"} == later
+
+
+def test_a_decision_on_a_retire_js_id_still_applies_once_the_row_has_a_cve(tmp_path):
+    """0.26.0 reported retire.js's entries 19 and 21 as RETIREJS-CKEDITOR-19 and -21. Their decisions were lost, and
+    listed as resolved, when the refresh script gave the entries their CVEs."""
+    decided = tmp_path / "findings.csv"
+    decided.write_text("id,package,pkg_type,installed,triage_status,triage_notes\n" + "".join(
+        f"RETIREJS-CKEDITOR-{n},ckeditor,npm,4.10.0,not_affected,plugin not used\n" for n in (19, 21)),
+        encoding="utf-8")
+    a = scan_copied_ckeditor(tmp_path, "4.10.0", NpmHttp({}), None, "--decisions", str(decided))
+    status = {f["id"]: f["triage_status"] for f in a["findings"]}
+    assert [status[c] for c in ("CVE-2020-27193", "CVE-2021-26271", "CVE-2021-26272")] == ["not_affected"] * 3
+    assert a["decisions"]["resolved"] == []
+    assert status["CVE-2021-32808"] == ""  # no decision was made on it

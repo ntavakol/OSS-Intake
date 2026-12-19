@@ -416,18 +416,27 @@ def asked(purls: Iterable[str]) -> dict[str, str]:
 
 
 def _vuln_id(library: str, v: dict) -> tuple[str, set[str]]:
+    """An entry's ID, its CVE when it has one, and its aliases. An entry with a CVE and a retire.js ID had none of
+    its own (the refresh script's CVES adds it): the RETIREJS- ID it had before is kept as an alias, so decisions
+    made on that still apply."""
     ids = v["identifiers"]
     cves = [c for c in ids.get("CVE") or [] if re.fullmatch(r"CVE-\d{4}-\d{4,}", c)]
     ghsa = ids.get("githubID") or ""
     aliases = set(cves[1:]) | ({ghsa} if ghsa and cves else set())
     if cves:
-        return cves[0], aliases
+        return cves[0], aliases | ({_retire_id(library, str(ids["retid"]))} if ids.get("retid") else set())
     if ghsa:
         return ghsa, aliases
     tag = next((str(ids[k]) for k in ("retid", "bug", "issue") if ids.get(k)), "")
-    tag = re.sub(r"[^A-Za-z0-9]+", "-", tag).strip("-")[:40] or hashlib.sha1(
+    tag = tag if re.search(r"[A-Za-z0-9]", tag) else hashlib.sha1(
         str(ids.get("summary", "")).encode("utf-8"), usedforsecurity=False).hexdigest()[:8]
-    return f"RETIREJS-{re.sub(r'[^A-Za-z0-9]+', '-', library).strip('-').upper()}-{tag}", aliases
+    return _retire_id(library, tag), aliases
+
+
+def _retire_id(library: str, tag: str) -> str:
+    """The ID of a retire.js entry that has no CVE or GitHub advisory ID: RETIREJS-CKEDITOR-20."""
+    name, tag = (re.sub(r"[^A-Za-z0-9]+", "-", x).strip("-") for x in (library, tag))
+    return f"RETIREJS-{name.upper()}-{tag[:40]}"
 
 
 def lookups(found: list[tuple[str, dict]]) -> tuple[dict[str, list[str]], list[Finding]]:

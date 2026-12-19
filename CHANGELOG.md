@@ -9,8 +9,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 - CKEditor 4 copied into an extension is looked up in OSV as `ckeditor4` as well as `ckeditor`. npm's `ckeditor`
   stops at 4.12.1, so most of its advisories were missed: 4.22.1 was reported with none, and has five. Findings are
-  reported under the name npm has the version under: `ckeditor` before 4.13.0, `ckeditor4` from it. A decision made
-  in 0.26.0 for a copied `ckeditor` 4.13.0 or later has to be made again.
+  reported under the name npm has the version under: `ckeditor` before 4.13.0, `ckeditor4` from it.
+  Decisions made in 0.26.0 for a copied `ckeditor` below 4.13.0 still apply, also those on `RETIREJS-CKEDITOR-19` and
+  `RETIREJS-CKEDITOR-21`, which are now reported by CVE: the old IDs are kept as aliases. From 4.13.0 the package's
+  name changed, so they have to be made again.
 - A `ckeditor` or `ckeditor4` package that is installed, or listed in an inventory, an SBOM or `--package`, is looked up
   in OSV under both names too, and keeps its own name: `ckeditor` 4.12.1 was reported with no known vulnerabilities.
   **Scans of an installed or listed `ckeditor` or `ckeditor4` may now report findings they missed before, which can
