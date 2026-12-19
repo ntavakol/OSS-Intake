@@ -818,3 +818,29 @@ def test_two_rows_upgraded_to_one_version_each_count_every_advisory_once():
     upgrade.enrich(http, rows, latest=False)
     assert [r["upgrade_left"]["total"] for r in rows] == [2, 2]
     assert sorted(http.asked) == ["pkg:npm/ckeditor4@4.21.0", "pkg:npm/ckeditor@4.21.0"]
+
+
+def test_an_installed_ckeditor_is_asked_of_osv_under_both_its_npm_names(tmp_path):
+    """The scan asks what the upgrade check asks. With ckeditor4's advisories left out of the scan only, 4.12.1 read
+    as clean, and 4.10.0 as going from one known vulnerability to more by upgrading. Each package keeps its name."""
+    old = _advisory("GHSA-test-ck10-aaaa", {"ckeditor": "4.11.0"}, "CVE-2099-0110")
+    new = _advisory("GHSA-test-ck10-bbbb", {"ckeditor4": "4.14.0"}, "CVE-2099-0111")
+    also = _advisory("GHSA-test-ck10-cccc", {"ckeditor4": "4.14.0"}, "CVE-2099-0112")
+    hits = {"pkg:npm/ckeditor@4.10.0": [old["id"]],
+            **{f"pkg:npm/ckeditor4@{v}": [new["id"], also["id"]] for v in ("4.10.0", "4.11.0", "4.12.1")}}
+    http = NpmHttp(hits, old, new, also)
+    out = tmp_path / "listed"
+    assert cli.main(["--package", "pkg:npm/ckeditor@4.10.0", "--package", "pkg:npm/ckeditor@4.12.1", "--out",
+                     str(out), "--as-of", AS_OF, "--formats", "json", "--quiet"], http=http) == cli.EXIT_OK
+    a = json.loads((out / "assessment.json").read_text(encoding="utf-8"))
+    ids = {v: {(f["package"], f["id"]) for f in a["findings"] if f["installed"] == v} for v in ("4.10.0", "4.12.1")}
+    later = {("ckeditor", "CVE-2099-0111"), ("ckeditor", "CVE-2099-0112")}
+    assert ids == {"4.10.0": {("ckeditor", "CVE-2099-0110"), *later}, "4.12.1": later}
+    rows = {r["version"]: r for r in a["inventory"]["rows"]}
+    assert {v: (r["findings"], r["upgrade_to"], r["upgrade_left"]["total"]) for v, r in rows.items()} == {
+        "4.10.0": (3, "4.14.0", 0), "4.12.1": (2, "4.14.0", 0)}
+
+    installed = [{"Target": "Node.js", "Class": "lang-pkgs", "Type": "node-pkg", "Packages": [
+        {"Name": "ckeditor", "Version": "4.12.1", "Identifier": {"PURL": "pkg:npm/ckeditor@4.12.1"}}]}]
+    a = scan_copied_ckeditor(tmp_path, "4.22.0", NpmHttp(hits, old, new, also), installed)
+    assert {(f["package"], f["id"]) for f in a["findings"] if f["installed"] == "4.12.1"} == later

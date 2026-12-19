@@ -11,6 +11,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
   stops at 4.12.1, so most of its advisories were missed: 4.22.1 was reported with none, and has five. Findings are
   reported under the name npm has the version under: `ckeditor` before 4.13.0, `ckeditor4` from it. A decision made
   in 0.26.0 for a copied `ckeditor` 4.13.0 or later has to be made again.
+- A `ckeditor` or `ckeditor4` package that is installed, or listed in an inventory, an SBOM or `--package`, is looked up
+  in OSV under both names too, and keeps its own name: `ckeditor` 4.12.1 was reported with no known vulnerabilities.
+  **Scans of an installed or listed `ckeditor` or `ckeditor4` may now report findings they missed before, which can
+  make a run with `--fail-on` fail (exit code 3) where it passed.**
 - For CKEditor 4, copied or installed from npm, fix dates and the latest release are looked up under the npm name
   that has them.
 - For any copied library, when OSV and retire.js's version ranges both report an advisory, its row now shows OSV's
