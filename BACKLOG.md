@@ -37,6 +37,7 @@ does once running is behaviour analysis, which belongs to Ashprint, a separate p
 - Store metadata: owner changes, ratings, removal from the store.
 - Lookalike extensions: names and icons that copy a known extension's.
 - A `ckeditor` row below 4.13.0 should say that the suggested upgrade is published as `ckeditor4` (agreed 16 Dec).
+- OSV fix versions such as `4.24.0-lts` get no fix date, because deps.dev lists that release as `4.24.0`.
 - Installed extensions: check their files against the store-signed `_metadata/verified_contents.json`, to see
   whether they were changed after install.
 
