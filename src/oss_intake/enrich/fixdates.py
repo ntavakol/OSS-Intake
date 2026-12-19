@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from urllib.parse import quote, unquote
 
+from .. import jslibs
 from ..http import Http, HttpError, prefetch
 from ..models import Finding, parse_datetime
 from ..versions import nearest_fix
@@ -35,11 +36,19 @@ def _system_and_name(purl: str) -> tuple[str, str] | None:
     return system, path
 
 
+def _published_as(purl: str, fix: str) -> tuple[str, str] | None:
+    """_system_and_name, with the npm name that has the fix version when the library has had more than one
+    (ckeditor 4.10.0 is fixed in ckeditor4 4.14.0)."""
+    sn = _system_and_name(purl)
+    return (sn[0], jslibs.name_at(sn[1], fix)) if sn and sn[0] == "npm" else sn
+
+
 def _first_url(f: Finding) -> str | None:
     """The first deps.dev URL enrich() will ask for this finding, for prefetching; None if it asks none."""
     if not f.fixed_versions or f.likely_fixed or not f.purl:
         return None
-    fix, sn = nearest_fix(f.vs_fix, f.fixed_versions), _system_and_name(f.purl)
+    fix = nearest_fix(f.vs_fix, f.fixed_versions)
+    sn = _published_as(f.purl, fix) if fix else None
     if not sn or not fix or (sn[0] == "go" and sn[1] == "stdlib"):
         return None
     if sn[0] == "go" and not fix.startswith("v"):
@@ -59,7 +68,7 @@ def enrich(http: Http, findings: list[Finding]) -> dict:
             continue
         fix = nearest_fix(f.vs_fix, f.fixed_versions)
         f.fix_version_used = fix
-        sn = _system_and_name(f.purl) if f.purl else None
+        sn = _published_as(f.purl, fix) if f.purl and fix else None
         if not sn or not fix:
             stats["unsupported"] += 1
             continue

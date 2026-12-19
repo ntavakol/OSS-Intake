@@ -13,7 +13,8 @@ SHA-1 of its content, or a regular expression over its content. This keeps, for 
 - replace: retire.js's "filecontentreplace" patterns (also --deep-js only), as (pattern, replacement);
 - filename, hashes: as retire.js has them;
 - npm: the npm package OSV is asked about (retire.js's npmname, else its key when that is a valid npm name; or the
-  first name in NPM_NAMES below), npm_also: other npm names it is published under, asked of OSV too, and
+  first name in NPM_NAMES below), npm_also: other npm names it is published under, asked of OSV too, npm_from: the
+  first version published under npm (NPM_FROM below), earlier ones being under the first of npm_also, and
   osv: whether it is asked. A library whose advisories in retire.js have no GitHub advisory ID is not in OSV's npm
   data, or not under that name; for those, vulnerabilities keeps retire.js's own version ranges. For a library that
   is asked, vulnerabilities keeps the advisories retire.js gives no GitHub advisory ID for, one entry per CVE, with
@@ -37,11 +38,14 @@ COMMENT_START = re.compile(r"^\^?(?:/\\\*|/\*|\\/\\\*|\s*\\\*|\s\*|//|\\/\\/|\(\
 NPM_NAME = re.compile(r"^(?:@[a-z0-9-~][a-z0-9-._~]*/)?[a-z0-9-~][a-z0-9-._~]*$")
 LEAVE_OUT = {"retire-example", "dont check"}  # retire.js's own test entry; a list of page addresses only
 IDENTIFIERS = ("summary", "CVE", "githubID", "retid", "bug", "issue")
-# Libraries published under more than one npm name, for retire.js's key: the first name is the current one, which
-# findings are reported under (its versions and release dates are looked up); OSV is asked about every name.
+# Libraries published under more than one npm name, for retire.js's key: the first name is the current one. OSV is
+# asked about every name.
 NPM_NAMES = {
     "ckeditor": ["ckeditor4", "ckeditor"],  # npm's ckeditor stops at 4.12.1; ckeditor4 starts at 4.13.0
 }
+# For a key in NPM_NAMES, the first version npm has under the first name. An earlier one is reported, and its release
+# date looked up, under the second.
+NPM_FROM = {"ckeditor": "4.13.0"}
 # CVEs for retire.js entries that name none: (key, retid) -> CVE -> the page that confirms it. Only where a source
 # names the CVE for the bug the entry describes: a wrong CVE would hide a real advisory. Left out on purpose:
 # ckeditor 20, which says only "XSS", fixed in 4.14.0, a release that fixed two.
@@ -142,6 +146,8 @@ def build(repo: dict, commit: str, date: str) -> dict:
         lib["npm"] = npm
         if names[1:]:
             lib["npm_also"] = names[1:]
+            if key in NPM_FROM:
+                lib["npm_from"] = NPM_FROM[key]
         lib["osv"] = bool(npm) and (ghsa or not vulns)
         # For a library asked of OSV, the advisories retire.js gives no GitHub advisory ID for.
         kept = [v for v in vulns if not lib["osv"] or not (v.get("identifiers") or {}).get("githubID")]

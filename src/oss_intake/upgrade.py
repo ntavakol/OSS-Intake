@@ -10,17 +10,24 @@ For each package row (see inventory_report.package_rows):
 
 A version with fewer known vulnerabilities is not proven safe: it may simply be less studied, or newer than
 the advisories. The report says so.
+
+A library with more than one npm name (jslibs: CKEditor 4) is asked of OSV under each, and its latest release is the
+one under its current name.
 """
 
 from __future__ import annotations
 
+import copy
 import re
 from functools import cmp_to_key
 from urllib.parse import quote, unquote
 
+from . import jslibs
 from . import versions as versions_mod
 from .enrich.fixdates import API, _system_and_name
 from .http import Http, HttpError, prefetch
+from .merge import merge
+from .models import Finding
 from .os_packages import identity, is_os_purl
 from .scanners import osv as osv_mod
 
@@ -58,6 +65,14 @@ def _with_version(purl: str, version: str) -> str:
     """The same package at another version, keeping qualifiers (an OS package's distro)."""
     head, _, query = purl.partition("?")
     return f"{head.rsplit('@', 1)[0]}@{version}" + (f"?{query}" if query else "")
+
+
+def _current(purl: str) -> str:
+    """The purl to ask deps.dev about for the latest release: an npm library's current name when it was renamed."""
+    sn = _system_and_name(purl)
+    if not sn or sn[0] != "npm" or jslibs.current_name(sn[1]) == sn[1]:
+        return purl
+    return f"pkg:npm/{quote(jslibs.current_name(sn[1]), safe='/')}@0"  # the version is not used
 
 
 def latest_release(http: Http, purl: str) -> tuple[str, str] | None:
@@ -108,10 +123,10 @@ def enrich(http: Http, rows: list[dict], latest: bool = True, os_queries: dict |
     blank(rows)
     if latest:
         prefetch(http, [f"{API}/{sn[0]}/packages/{quote(sn[1], safe='')}"
-                      for sn in (_system_and_name(r["purl"]) for r in rows) if sn])
+                      for sn in (_system_and_name(_current(r["purl"])) for r in rows) if sn])
         for r in rows:
             try:
-                found = latest_release(http, r["purl"])
+                found = latest_release(http, _current(r["purl"]))
             except HttpError:
                 info["errors"] += 1
                 continue
@@ -130,8 +145,9 @@ def enrich(http: Http, rows: list[dict], latest: bool = True, os_queries: dict |
             targets.setdefault(_with_version(r["purl"], r["latest"]), set()).add("latest")
     if not targets:
         return info
+    names = {p: jslibs.every_name(p) for p in targets}
     try:
-        osv_found = osv_mod.scan(http, sorted(targets), os_queries)
+        osv_found = osv_mod.scan(http, sorted({n for ns in names.values() for n in ns}), os_queries)
     except HttpError as exc:
         info.update(status="failed", error=str(exc))
         return info
@@ -140,11 +156,18 @@ def enrich(http: Http, rows: list[dict], latest: bool = True, os_queries: dict |
     index = osv_mod.os_query_index(os_queries)
     unasked = {p for p in targets if is_os_purl(p) and p not in (os_queries or {}) and identity(p) not in index}
     counts: dict[str, dict] = {}
+    by_purl: dict[str, list[Finding]] = {}
     for f in osv_found:
-        c = counts.setdefault(f.purl or "", {"total": 0, "critical": 0, "malicious": False})
-        c["total"] += 1
-        c["critical"] += f.severity == "CRITICAL"
-        c["malicious"] = c["malicious"] or f.malicious
+        by_purl.setdefault(f.purl or "", []).append(f)
+    for p, asked in names.items():
+        left = by_purl.get(p, [])
+        if len(asked) > 1:  # one advisory under two names counts once; copies, as two rows can share a version
+            left = [copy.deepcopy(f) for n in asked for f in by_purl.get(n, [])]
+            for f in left:
+                f.purl = p
+            left = merge(left)
+        counts[p] = {"total": len(left), "critical": sum(1 for f in left if f.severity == "CRITICAL"),
+                     "malicious": any(f.malicious for f in left)}
     empty = {"total": 0, "critical": 0, "malicious": False}
     for r in rows:
         fix_purl = _with_version(r["purl"], _target(r))
