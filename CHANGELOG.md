@@ -5,6 +5,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.26.1] - 2026-12-20
+
+CKEditor 4 is looked up in OSV under both its npm names, whether it is copied into an extension, installed or listed:
+most of its advisories were missed. Reviewed independently before release.
+
 ### Fixed
 
 - CKEditor 4 copied into an extension is looked up in OSV as `ckeditor4` as well as `ckeditor`. npm's `ckeditor`
