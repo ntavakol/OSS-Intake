@@ -574,3 +574,104 @@ def test_a_hostile_file_name_cannot_break_or_rewrite_the_report(tmp_path, keys, 
 def test_names_in_a_result_are_always_printable_text():
     r = extverify._result("modified", "", True, added=["a\udcff.js", "b\x1b.js", "ok \u00e9.js"])
     assert r["added"] == ["a\\udcff.js", "b\\x1b.js", "ok \u00e9.js"]
+
+
+# ------------------------------------------------------------------------------------------- --fail-on modified
+
+def gate(tmp_path: Path, *args, path: Path | None = None, wanted: str = "modified") -> int:
+    from .test_browserext import run
+
+    return run(tmp_path, "--path", str(path or tmp_path / "Default"), "--scanners", "trivy,osv", "--fail-on", wanted,
+               *args)
+
+
+def test_the_gate_passes_when_every_file_matches(tmp_path, keys):
+    install(tmp_path, keys["store"])
+    unpacked = install(tmp_path, keys["store"], OTHER_ID, update_url="")
+    (unpacked / "_metadata" / "verified_contents.json").unlink()  # in development: nothing to check, nothing hidden
+    assert gate(tmp_path) == 0
+
+
+@pytest.mark.parametrize("change", ["changed", "missing", "added", "invalid"])
+def test_the_gate_fails_on_changed_files_and_on_a_list_that_does_not_verify(tmp_path, keys, capsys, change):
+    folder = install(tmp_path, keys["other" if change == "invalid" else "store"])
+    if change == "changed":
+        (folder / "bg.js").write_bytes(b"changed")
+    elif change == "missing":
+        (folder / "bg.js").unlink()
+    elif change == "added":
+        (folder / "evil.js").write_bytes(b"x")
+    assert gate(tmp_path) == 3
+    assert "--fail-on modified: found" in capsys.readouterr().err
+    assert gate(tmp_path, wanted="malicious") == 0  # a changed file is not proof of malware
+
+
+def _no_list(folder, monkeypatch):
+    (folder / "_metadata" / "verified_contents.json").unlink()
+
+
+def _no_extra(folder, monkeypatch):
+    from oss_intake import crxsign
+
+    monkeypatch.setattr(crxsign, "_crypto", lambda: None)
+
+
+def _limit(folder, monkeypatch):
+    monkeypatch.setattr(extverify, "MAX_FILES", 3)
+
+
+def _unreadable(folder, monkeypatch):
+    (folder / "manifest.json").write_text("{", encoding="utf-8")
+
+
+@pytest.mark.parametrize("break_it", [_no_list, _no_extra, _limit, _unreadable])
+def test_the_gate_does_not_pass_when_a_store_extension_could_not_be_checked(tmp_path, keys, monkeypatch, capsys,
+                                                                            break_it):
+    install(tmp_path, keys["store"], OTHER_ID)
+    break_it(install(tmp_path, keys["store"]), monkeypatch)
+    assert gate(tmp_path) == 1
+    err = capsys.readouterr().err
+    assert "--fail-on modified: could not be evaluated" in err and ID in err
+
+
+def test_the_gate_does_not_pass_when_nothing_was_checked(tmp_path, keys, capsys):
+    """Only an Edge Add-ons extension, whose list is signed by a key that is not pinned."""
+    install(tmp_path, keys["other"], update_url=EDGE_URL)
+    assert gate(tmp_path) == 1
+    assert "no extension's files could be checked" in capsys.readouterr().err
+
+
+def test_a_changed_extension_fails_the_gate_even_when_another_could_not_be_checked(tmp_path, keys, monkeypatch, capsys):
+    (install(tmp_path, keys["store"]) / "bg.js").write_bytes(b"changed")
+    _no_list(install(tmp_path, keys["store"], OTHER_ID), monkeypatch)
+    assert gate(tmp_path) == 3
+    assert "could not be evaluated" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("kind", ["crx", "xpi", "firefox", "safari", "sbom", "lockfile", "image"])
+def test_the_gate_is_refused_where_there_is_no_list_to_check(tmp_path, capsys, kind):
+    from .test_browserext import crx, run
+    from .test_firefox import make_profile, manifest, write_xpi
+    from .test_safari import make_app, web_ext
+
+    if kind == "crx":
+        path = tmp_path / "e.crx"
+        path.write_bytes(crx({"manifest.json": json.dumps(MANIFEST)}))
+    elif kind == "xpi":
+        path = write_xpi(tmp_path / "e.xpi", manifest("notes@example.com"))
+    elif kind == "firefox":
+        path = make_profile(tmp_path)
+    elif kind == "safari":
+        path = make_app(tmp_path / "apps", extensions=(web_ext(),))
+    elif kind == "sbom":
+        path = tmp_path / "sbom.cdx.json"
+        path.write_text(json.dumps({"bomFormat": "CycloneDX", "specVersion": "1.5", "components": [
+            {"type": "library", "name": "left-pad", "version": "1.3.0", "purl": "pkg:npm/left-pad@1.3.0"}]}),
+            encoding="utf-8")
+    else:
+        path = tmp_path / "package-lock.json"
+        path.write_text('{"lockfileVersion": 3, "packages": {}}', encoding="utf-8")
+    given = ["--image", "owner/app:1.0"] if kind == "image" else ["--path", str(path)]
+    assert run(tmp_path, *given, "--fail-on", "modified") == 2
+    assert "--fail-on modified needs" in capsys.readouterr().err
+    assert not (tmp_path / "out").exists()

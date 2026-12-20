@@ -1233,16 +1233,28 @@ def _file_alert(e: dict) -> str | None:
     return None
 
 
+def files_changed(e: dict) -> bool:
+    """Its files are not those the store signed, or a Chrome Web Store extension's signed list is not valid."""
+    return (e.get("file_check") or {}).get("status") in ("modified", "invalid")
+
+
+def files_unchecked(e: dict) -> bool:
+    """Its files were not checked though they should have been: it is from the Chrome Web Store, its list is signed by
+    a pinned key or could not be verified without the signatures extra, or its manifest could not be read, so where
+    it is from is unknown."""
+    fc = e.get("file_check") or {}
+    return fc.get("status") == "not_checked" and bool(fc["from_store"] or fc["signed_by"] or fc["no_extra"]
+                                                      or e.get("unreadable"))
+
+
 def file_warnings(info: dict) -> list[str]:
     """Extensions whose files could not be checked against the store's signed list though they should have one, one
     warning for each reason. An extension that is not from the Chrome Web Store and has no list, or one signed by a
     key that is not pinned, is only shown in the report's table."""
     reasons: dict[str, list[str]] = {}
     for e in info["extensions"]:
-        fc = e.get("file_check") or {}
-        if fc.get("status") != "not_checked" or e.get("unreadable"):  # an unreadable one has its own warning
-            continue
-        if fc["from_store"] or fc["signed_by"] or fc["no_extra"]:
+        if files_unchecked(e) and not e.get("unreadable"):  # an unreadable one has its own warning
+            fc = e["file_check"]
             why = (f"{fc['detail']}, which one from the Chrome Web Store should have: deleting it would hide a change"
                    if fc["no_file"] else fc["detail"])
             reasons.setdefault(why, []).append(label(e))

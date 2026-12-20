@@ -12,6 +12,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
   and a list that does not verify, lead the report; `assessment.json` has the result as `file_check`. Needs the
   `signatures` extra. An edited `manifest.json` is not detected, because the browser rewrites that file itself, and an
   extension with no list, or one signed by a key oss-intake does not know (Edge Add-ons), is reported as not checked.
+- `--fail-on modified` fails (exit 3) when an installed extension's files are not those its store signed, and exits 1
+  when an extension that should have been checked could not be, or none could. It is separate from `malicious`.
 
 ## [0.26.1] - 2026-12-20
 

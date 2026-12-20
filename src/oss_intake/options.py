@@ -33,6 +33,8 @@ FAIL_ON = {
                  "version, or not from CRAN), so a clean result would not cover it",
     "permission-drift": "a browser extension update (--compare-with) that asks for more: a new permission or site "
                         "pattern, optional ones included, or a new update address",
+    "modified": "an installed Chrome, Edge or Brave extension whose files are not those its store signed (changed, "
+                "missing or added code, or a signed list that is not valid)",
 }
 
 
@@ -403,6 +405,10 @@ def refuse_gates_without_their_check(args: argparse.Namespace, chosen: list[str]
     if "permission-drift" in wanted and not (args.path_kind == "browser" and args.compare_with):
         raise UsageError("--fail-on permission-drift needs --compare-with and --path to one browser extension (a "
                          ".crx or its folder): it compares two versions")
+    if "modified" in wanted and not _installed_chromium(args):
+        raise UsageError("--fail-on modified needs extensions installed in Chrome, Edge or Brave (--browser, or --path "
+                         "to a profile or an extension's folder): only they come with a list of files their store "
+                         "signed")
     if "unchecked" in wanted and not (getattr(args, "sbom_info", None) is not None or args.path_kind == "renv"):
         # Scanners do not say what they could not read in an image or folder, so the gate could never be met.
         raise UsageError("--fail-on unchecked needs an SBOM or an renv.lock (--path): only they list what could not "
@@ -412,6 +418,15 @@ def refuse_gates_without_their_check(args: argparse.Namespace, chosen: list[str]
         if gate in wanted and osv_off:
             raise UsageError(f"--fail-on {gate} needs OSV malicious package data: "
                              + ("--offline turns it off" if args.offline else "add osv to --scanners"))
+
+
+def _installed_chromium(args: argparse.Namespace) -> bool:
+    """The input is a folder of Chromium extensions: not a .crx or .xpi file, Firefox, Safari or an SBOM's list."""
+    from . import firefox, safari
+
+    if args.path_kind != "browser" or not Path(args.path).is_dir():
+        return False
+    return not safari.is_input(Path(args.path)) and not firefox.is_input(Path(args.path))
 
 
 def resolve_scanners(args: argparse.Namespace) -> tuple[list[str], list[str]]:

@@ -356,6 +356,16 @@ fails when the update asks for more permissions or sites, or changes where it up
 oss-intake --path ~/Downloads/extension-new.xpi --out report-extension-update --compare-with ~/Downloads/extension-approved.xpi --fail-on permission-drift
 ```
 
+To find out whether an extension already installed in Chrome, Edge or Brave was changed on this machine, use
+`--fail-on modified`. It compares each extension's files with the list the Chrome Web Store signed, and needs the
+`signatures` extra. It cannot see an edited `manifest.json`, because the browser rewrites that file itself.
+
+[Open this example in the builder](https://ntavakol.github.io/OSS-Intake/builder/#view=form&cmd=scan&browser=chrome&out=report-chrome-extensions&fail_on=modified)
+
+```bash
+oss-intake --browser chrome --out report-chrome-extensions --fail-on modified
+```
+
 ### Across many machines
 
 If your machines run [osquery](https://osquery.io), the osquery collector in the repository
