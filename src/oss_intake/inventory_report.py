@@ -5,6 +5,7 @@ including the ones with no known vulnerabilities, so the result answers "which o
 from __future__ import annotations
 
 import csv
+import re
 from functools import cmp_to_key
 from pathlib import Path
 from urllib.parse import unquote
@@ -20,9 +21,20 @@ BASE_FIELDS = ["group", "ecosystem", "package", "version", "systems", "findings"
                "published", "new_release", "purl"]
 
 
+def _without_qualifiers(purl: str) -> str:
+    return purl.split("#", 1)[0].split("?", 1)[0]
+
+
+def can_split(purl: str) -> bool:
+    """Whether split_purl can read a type and a name from it (pkg:type/name@version). Judged on the same text
+    split_purl reads: pkg:npm?x/a@1 has no name once its qualifiers are cut off."""
+    return bool(re.match(r"pkg:[^/]+/[^@]+@", _without_qualifiers(purl)) and split_purl(purl)[1])
+
+
 def split_purl(purl: str) -> tuple[str, str, str]:
-    """pkg:npm/%40ctrl/tinycolor@4.1.1 -> ('npm', '@ctrl/tinycolor', '4.1.1'); Maven names as group:artifact."""
-    ptype, rest = purl[4:].split("#", 1)[0].split("?", 1)[0].split("/", 1)
+    """pkg:npm/%40ctrl/tinycolor@4.1.1 -> ('npm', '@ctrl/tinycolor', '4.1.1'); Maven names as group:artifact.
+    A purl from a scanner report must pass can_split first, or the caller handle ValueError and an empty name."""
+    ptype, rest = _without_qualifiers(purl)[4:].split("/", 1)
     name, _, version = rest.rpartition("@")
     name, version = unquote(name), unquote(version)
     if ptype in ("deb", "rpm", "apk"):

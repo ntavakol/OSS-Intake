@@ -152,7 +152,10 @@ def seeds(name: str) -> list[bytes]:
     if name == "renv_lock":
         return [(FIX / "inputs" / "renv_fixture.json").read_bytes()]
     if name in ("scanner_report", "scanner_report_run"):
-        return [(FIX / "trivy.json").read_bytes(), (FIX / "grype.json").read_bytes()]
+        found = [(FIX / "trivy.json").read_bytes(), (FIX / "grype.json").read_bytes()]
+        if name == "scanner_report_run":  # a crash the fuzzer found: pkg:maven?org.springframework/...
+            found.append((FIX / "fuzz" / "scanner_report_run-purl-without-name.json").read_bytes())
+        return found
     if name == "osv_advisory":
         return [(FIX / n).read_bytes() for n in ("osv_GHSA-test-0001-aaaa.json", "osv_GHSA-test-0006-cccc.json",
                                                   "osv_USN-9999-1.json")]

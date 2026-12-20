@@ -15,6 +15,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - `--fail-on modified` fails (exit 3) when an installed extension's files are not those its store signed, and exits 1
   when an extension that should have been checked could not be, or none could. It is separate from `malicious`.
 
+### Fixed
+
+- A scanner report with a package URL that has no name before its `?` or `#` (`pkg:npm?x/a@1`) no longer stops the
+  scan. Found by fuzzing. The finding is reported and the package is left out of "Upgrade options", where
+  `pkg:npm/a?x@1` was a row with no name.
+- The CycloneDX VEX export names a component by its finding when the package URL has no version (`pkg:npm/a`); it was
+  written with an empty name and the package's name as its version.
+
 ## [0.26.1] - 2026-12-20
 
 CKEditor 4 is looked up in OSV under both its npm names, whether it is copied into an extension, installed or listed:

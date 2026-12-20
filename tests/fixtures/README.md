@@ -16,3 +16,6 @@ ones (`example/spring-app`, `/opt/app/app.jar`); the package data is as the scan
 own and closed source: the file holds only its file names, their hashes and the store's signature, none of its code.
 Editing or trimming it would break the signature. Its SHA-256 is
 `f095a19830801fab03fcfdf99d65f078ee8d5c42ebc656001d456c00fe95bd71` (see `tests/test_extverify.py`).
+
+`fuzz/` holds inputs that crashed a fuzz target, unedited and named after it. They are mutations of the synthetic
+fixtures here, and `tests/fuzz/seeds.py` uses them as seeds, so every test run replays them.
