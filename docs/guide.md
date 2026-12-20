@@ -415,7 +415,35 @@ is looked up under both IDs. A file that fails (changed after it was signed, an
 ID no signer owns, a header Chromium would refuse) leads the report; one signed only by its developer, not by the
 Chrome Web Store, is a warning, as it did not come from the store as is. Without the extra, what needs no
 cryptography is still checked, and the report says the signatures were not. Installed extensions are kept unpacked,
-so there is no signature to check for them.
+so there is no `.crx` signature left to check; their files are checked instead, as described next.
+
+**Were an installed extension's files changed?** The Chrome Web Store puts a signed list of the extension's files and
+their hashes in each extension (`_metadata/verified_contents.json`). For an installed extension, a profile or an
+extension's folder, oss-intake checks that list's signature with the Chrome Web Store's key (or Brave's, for the few
+extensions Brave hosts), both pinned from the browsers' source, then compares the files on disk with it, as Chromium
+does. This needs the `signatures` extra. The "Store file check" column says one of:
+
+| Result | Meaning |
+|---|---|
+| N files match | The signature verifies, and every file the check covers is the one the store signed |
+| CHANGED | Files were changed or are missing, or code was added (a script, a page, WebAssembly, or any file the manifest loads). They were changed after the store signed them, or are damaged. Leads the report |
+| NOT VALID | The extension updates from the Chrome Web Store, but its list does not verify or cannot be read, or the list was signed for another extension or version. Leads the report |
+| not checked | There is no list (an unpacked extension, one in development, or one not from a store), the list is signed by a key oss-intake does not know, the `signatures` extra is missing, or a limit was reached. Never a pass, and never reported as changed |
+
+What it cannot tell you:
+
+- **An edited `manifest.json` is not detected**, so added permissions are not either. The browser rewrites
+  `manifest.json`, the `_locales` messages and the icon, action and theme images when it installs an extension, so
+  neither Chromium nor oss-intake can compare them. The report lists them as not covered.
+- A difference is not proof of malware, and the check does not say who made it.
+- Edge Add-ons extensions carry such a list too, but no public source says whose key signs it, so they show as not
+  checked unless a pinned key verifies it. An extension whose manifest names another update address is also not
+  checked rather than not valid, so someone who can edit the extension can turn one into the other.
+- A Chrome Web Store extension with no list at all is a warning: deleting the list would hide a change.
+
+Extra files that are not code (such as `.DS_Store`) are counted, not flagged. At most 400 MB is read in a run for this
+check, apart from what the code signals read; an extension past the limit is not checked. Firefox, Safari and the
+osquery fleet view do not have this check.
 
 An extension that ships a `node_modules` folder often ships build and command-line tools with it; the report says
 so beside its findings, as some of those packages may never be loaded in the browser.

@@ -38,8 +38,6 @@ does once running is behaviour analysis, which belongs to Ashprint, a separate p
 - Lookalike extensions: names and icons that copy a known extension's.
 - A `ckeditor` row below 4.13.0 should say that the suggested upgrade is published as `ckeditor4` (agreed 16 Dec).
 - OSV fix versions such as `4.24.0-lts` get no fix date, because deps.dev lists that release as `4.24.0`.
-- Installed extensions: check their files against the store-signed `_metadata/verified_contents.json`, to see
-  whether they were changed after install.
 
 - Firefox signatures, from the 0.24.0 review (8 Dec): check certificate chains as strictly as Firefox (key usage
   for certificate signing on intermediates, path length, unknown critical extensions, RSA keys of 2048 bits or

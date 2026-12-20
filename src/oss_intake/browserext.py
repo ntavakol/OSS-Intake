@@ -7,6 +7,7 @@ it is run, and what it does once running is not assessed. An extension is assess
 - how it is set up: content scripts on every site, scripts that run before the page's own, pages that other
   sites or extensions can reach, its content security policy, where it updates from, settings it replaces;
 - whether it is on oss-intake's known-bad list (integrity.known_bad_extension);
+- for an installed extension, whether its files are still those the store signed (extverify);
 - the packages it ships, which the scanners check like any other (those a package.json or lockfile describes),
   and JavaScript libraries copied in as plain files, recognised with retire.js's patterns (jslibs).
 
@@ -963,20 +964,36 @@ def assess_listed(listed: list[dict], macs_without: list[str] | None = None) -> 
 
 # ------------------------------------------------------------------------------------------- the whole input
 
-def assess(target: Path, staged: bool = False, browser: str | None = None) -> dict:
+def check_files(folder: Path, e: dict, budget: list[int]) -> dict:
+    """One extension's files against the store-signed list in its _metadata folder (extverify.check). e: its
+    analyse() result."""
+    from . import extverify
+
+    got = None if e.get("unreadable") else read_manifest(folder)
+    if got is None:
+        return extverify._result("not_checked", "its manifest.json could not be read", False)
+    return extverify.check(folder, got[0], e["id"], got[0]["version"], e["update_source"] == "Chrome Web Store", budget)
+
+
+def assess(target: Path, staged: bool = False, browser: str | None = None, files: bool = True) -> dict:
     """Every extension under target, each checked against the known-bad list. staged: target is the temporary
-    folder a .crx was unpacked into (one extension). browser: the browser whose default profile was read."""
+    folder a .crx was unpacked into (one extension), which has its own signature (apply_signature). browser: the
+    browser whose default profile was read. files: check each extension's files against the store's signed list."""
     from . import integrity
 
     folders = [p for p in target.iterdir() if p.is_dir() and not p.name.startswith(".")] if staged else find(target)
     found = []
     budget = [READ_TOTAL_BYTES]  # shared, as for VS Code: one run reads at most this much code
+    file_budget = [READ_TOTAL_BYTES]  # the file check's own, so it does not change what the code checks read
     for f in folders:
         try:
             rel = f.relative_to(target).as_posix()
         except ValueError:
             rel = f.name
-        found.append(analyse(f, "" if staged else rel, budget))
+        e = analyse(f, "" if staged else rel, budget)
+        if files and not staged:
+            e["file_check"] = check_files(f, e, file_budget)
+        found.append(e)
     listed = integrity.load_known_bad()
     for e in found:
         e["known_bad"] = integrity.known_bad_extension(e["id"], e["version"]) if e["id"] else None
@@ -1200,6 +1217,40 @@ def label(e: dict) -> str:
     return f"{name_and_id(e)} {e.get('version', '')}".strip()
 
 
+def _file_alert(e: dict) -> str | None:
+    """The alert for an extension whose files are not those the store signed, or None."""
+    fc = e.get("file_check") or {}
+    if fc.get("status") == "modified":
+        named = "; ".join(f"{k}: {', '.join(fc[k][:5])}" + (f" and {fc[k + '_total'] - 5} more"
+                                                            if fc[k + "_total"] > 5 else "")
+                          for k in ("changed", "missing", "added") if fc[k])
+        return (f"EXTENSION FILES CHANGED AFTER INSTALL: {label(e)}: {fc['detail']} ({named}). They were changed after "
+                f"{fc['signed_by']} signed them, or are damaged. Remove it, install it again from the store, and find "
+                "out what changed it")
+    if fc.get("status") == "invalid":
+        return (f"EXTENSION FILE LIST NOT VALID: {label(e)}: {fc['detail']}, so its files cannot be trusted to be the "
+                "store's. Remove it and install it again from the store")
+    return None
+
+
+def file_warnings(info: dict) -> list[str]:
+    """Extensions whose files could not be checked against the store's signed list though they should have one, one
+    warning for each reason. An extension that is not from the Chrome Web Store and has no list, or one signed by a
+    key that is not pinned, is only shown in the report's table."""
+    reasons: dict[str, list[str]] = {}
+    for e in info["extensions"]:
+        fc = e.get("file_check") or {}
+        if fc.get("status") != "not_checked" or e.get("unreadable"):  # an unreadable one has its own warning
+            continue
+        if fc["from_store"] or fc["signed_by"] or fc["no_extra"]:
+            why = (f"{fc['detail']}, which one from the Chrome Web Store should have: deleting it would hide a change"
+                   if fc["no_file"] else fc["detail"])
+            reasons.setdefault(why, []).append(label(e))
+    return [f"The files of {len(names)} extension(s) were not checked for changes after install ("
+            f"{', '.join(names[:10])}{f' and {len(names) - 10} more' if len(names) > 10 else ''}): {why}"
+            for why, names in reasons.items()]
+
+
 def warnings(info: dict) -> tuple[list[str], list[str]]:
     """(alerts for the top of the report, ordinary warnings)."""
     alerts, other = [], []
@@ -1211,6 +1262,9 @@ def warnings(info: dict) -> tuple[list[str], list[str]]:
         if kb:
             alerts.append(f"BROWSER EXTENSION ON THE KNOWN-BAD LIST: {label(e)}{on}: {kb['note']} "
                           f"({kb['reference']}). Remove it everywhere and treat machines that ran it as compromised")
+        changed = _file_alert(e)
+        if changed:
+            alerts.append(changed)
         if e.get("unreadable"):
             other.append(f"The manifest.json of {e['folder']} could not be read, so that extension was not checked")
             continue
@@ -1226,6 +1280,7 @@ def warnings(info: dict) -> tuple[list[str], list[str]]:
         other.append(f"{len(macs)} Mac(s) list no browser extensions ({', '.join(macs[:10])}"
                      f"{' and more' if len(macs) > 10 else ''}): osquery returns none when osqueryd may not read the "
                      "browser profiles (no Full Disk Access), so these are not known to have none")
+    other += file_warnings(info)
     other += library_warnings(info)
     sig = info.get("signature")
     if sig and info["extensions"]:

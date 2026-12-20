@@ -595,7 +595,8 @@ def _plan_and_scan(args, chosen, out, http, warnings, formats, as_of, release_ov
             elif is_firefox:
                 old = firefox.assess(Path(args.compare_with), Path(args.compare_target))
             else:
-                old = browserext.assess(Path(args.compare_target), staged=Path(args.compare_with).is_file())
+                old = browserext.assess(Path(args.compare_target), staged=Path(args.compare_with).is_file(),
+                                        files=False)
             if Path(args.compare_with).is_file() and not is_firefox:
                 browserext.apply_signature(old, Path(args.compare_with))
             diff = browserext.compare(old["extensions"][0], new)

@@ -318,12 +318,17 @@ def _compare(folder: Path, data: dict, listing: dict, budget: list[int], platfor
             "matched": matched, "other_files": other, "unusable_names": unusable, "unread": unread}
 
 
+def _shown(name: str) -> str:
+    """A file's name as printable text: control characters, and bytes that are not UTF-8, as escapes."""
+    return "".join(c if c.isprintable() else c.encode("unicode_escape").decode("ascii") for c in name)
+
+
 def _result(status: str, detail: str, from_store: bool, signed_by: str = "", **more) -> dict:
     out = {"status": status, "detail": detail, "from_store": from_store, "signed_by": signed_by, "no_file": False,
-           "matched": 0, "other_files": 0, "unusable_names": 0}
+           "no_extra": False, "matched": 0, "other_files": 0, "unusable_names": 0}
     for name in ("changed", "missing", "added", "not_covered"):
         found = more.pop(name, [])
-        out[name], out[f"{name}_total"] = found[:MAX_NAMES], len(found)
+        out[name], out[f"{name}_total"] = [_shown(n) for n in found[:MAX_NAMES]], len(found)
     return {**out, **more}
 
 
@@ -356,7 +361,8 @@ def check(folder: Path, data: dict, ext_id: str, version: str, from_store: bool,
     if c is None:
         from .openvsx import INSTALL_SIGNATURES
 
-        return result("not_checked", f"checking its files needs the signatures extra: {INSTALL_SIGNATURES}")
+        return result("not_checked", f"checking its files needs the signatures extra: {INSTALL_SIGNATURES}",
+                      no_extra=True)
     signer = _signer(signed, signature, c)
     if signer is None:
         if from_store:

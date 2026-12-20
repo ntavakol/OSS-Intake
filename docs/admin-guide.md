@@ -274,7 +274,7 @@ Nothing in an extension is installed or run, and only the profile's extensions f
 fields of `extensions.json` too: each add-on's ID, whether it is turned on, its signed state and where it was
 installed from): settings, history and the
 extensions' stored data are never opened. To check signatures (Chromium's on a `.crx`, Mozilla's on a `.xpi`),
-install the `signatures` extra (with pipx, `pipx inject oss-intake cryptography`). Safari's signatures are checked
+and whether an installed Chrome, Edge or Brave extension's files were changed, install the `signatures` extra (with pipx, `pipx inject oss-intake cryptography`). Safari's signatures are checked
 with Apple's own tools on a Mac, with nothing to install.
 
 On macOS, a browser's profile is another app's data, and the terminal may need Full Disk Access to read it

@@ -395,3 +395,182 @@ def test_nothing_is_written(ext):
     before = {p: p.stat().st_mtime_ns for p in ext.rglob("*")}
     check(ext)
     assert {p: p.stat().st_mtime_ns for p in ext.rglob("*")} == before
+
+
+# ------------------------------------------------------------------------------------------- in the reports
+
+STORE_URL = "https://clients2.google.com/service/update2/crx"
+EDGE_URL = "https://edge.microsoft.com/extensionwebstorebase/v1/crx"
+
+
+def install(tmp_path: Path, key, ext_id: str = ID, **manifest) -> Path:
+    """An extension in a profile under tmp_path, signed as installed (update_url: the Chrome Web Store's)."""
+    folder = tmp_path / "Default" / "Extensions" / ext_id / "1.0.0_0"
+    data = {**MANIFEST, "update_url": STORE_URL, **manifest}
+    for name, raw in {**FILES, "manifest.json": json.dumps(data).encode()}.items():
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_bytes(raw)
+    sign_folder(folder, key, ext_id, "1.0.0")
+    return folder
+
+
+def scan(tmp_path: Path, *args, path: Path | None = None) -> tuple[dict, str, str]:
+    """(assessment.json, summary.md, report.html) of a scan of the profile."""
+    from .test_browserext import run
+
+    assert run(tmp_path, "--path", str(path or tmp_path / "Default"), "--formats", "json,md,html", *args) == 0
+    out = tmp_path / "out"
+    a, md, html = ((out / n).read_text(encoding="utf-8") for n in ("assessment.json", "summary.md", "report.html"))
+    return json.loads(a), md.replace("\\", ""), html
+
+
+def file_checks(a: dict) -> dict[str, str]:
+    return {e["id"]: e["file_check"]["status"] for e in a["browser_extensions"]["extensions"]}
+
+
+def test_a_changed_extension_leads_the_report(tmp_path, keys):
+    folder = install(tmp_path, keys["store"])
+    (folder / "bg.js").write_bytes(b"changed")
+    (folder / "lib" / "util.js").unlink()
+    (folder / "evil.js").write_bytes(b"added")
+    a, md, html = scan(tmp_path)
+    assert a["warnings"][0].startswith("EXTENSION FILES CHANGED AFTER INSTALL: Example helper")
+    assert all(x in a["warnings"][0] for x in ("changed: bg.js", "missing: lib/util.js", "added: evil.js", "damaged"))
+    assert "malicious" not in a["warnings"][0].lower() and "malware" not in a["warnings"][0].lower()
+    check = a["browser_extensions"]["extensions"][0]["file_check"]
+    assert check["status"] == "modified" and check["added"] == ["evil.js"]
+    assert "Store file check" in md and "CHANGED: 1 changed, 1 missing, 1 added" in md
+    assert "evil.js" in md and "evil.js" in html and "Changed extensions" in html
+
+
+def test_an_untouched_extension_is_reported_as_matching_with_what_is_not_covered(tmp_path, keys):
+    install(tmp_path, keys["store"])
+    a, md, html = scan(tmp_path)
+    assert file_checks(a) == {ID: "verified"}
+    assert not any("FILES" in w or "file list" in w for w in a["warnings"])
+    assert "6 files match" in md and "manifest.json is not covered" in md and "Changed extensions" not in html
+
+
+def test_an_edited_manifest_is_not_detected_and_the_report_says_so(tmp_path, keys):
+    folder = install(tmp_path, keys["store"])
+    data = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    (folder / "manifest.json").write_text(json.dumps({**data, "permissions": ["debugger"]}), encoding="utf-8")
+    a, md, _ = scan(tmp_path)
+    assert file_checks(a) == {ID: "verified"}
+    assert "an edited manifest is not detected" in md
+
+
+def test_a_list_the_store_did_not_sign_leads_the_report(tmp_path, keys):
+    install(tmp_path, keys["other"])
+    a, md, html = scan(tmp_path)
+    assert a["warnings"][0].startswith("EXTENSION FILE LIST NOT VALID: Example helper")
+    assert "does not verify" in a["warnings"][0] and "NOT VALID" in md and "Changed extensions" in html
+
+
+def test_a_store_extension_whose_list_is_gone_is_a_warning_not_an_alert(tmp_path, keys):
+    for ext_id, url in ((ID, STORE_URL), (OTHER_ID, "")):
+        folder = install(tmp_path, keys["store"], ext_id, update_url=url)
+        (folder / "_metadata" / "verified_contents.json").unlink()
+    a, md, _ = scan(tmp_path)
+    assert file_checks(a) == {ID: "not_checked", OTHER_ID: "not_checked"}
+    (w,) = [w for w in a["warnings"] if "file list" in w]
+    assert ID in w and OTHER_ID not in w and "hide a change" in w and w[0:9] != "EXTENSION"
+    assert "not checked: it has no store-signed file list" in md
+
+
+def test_without_the_extra_one_warning_covers_every_extension(tmp_path, keys, monkeypatch):
+    from oss_intake import crxsign
+
+    install(tmp_path, keys["store"])
+    install(tmp_path, keys["store"], OTHER_ID)
+    monkeypatch.setattr(crxsign, "_crypto", lambda: None)
+    a, _, _ = scan(tmp_path)
+    (w,) = [w for w in a["warnings"] if "signatures extra" in w]
+    assert "2 extension(s)" in w and ID in w and OTHER_ID in w
+    assert set(file_checks(a).values()) == {"not_checked"}
+
+
+def test_an_edge_store_extension_with_an_unknown_key_is_not_checked_without_an_alert(tmp_path, keys):
+    folder = install(tmp_path, keys["other"], update_url=EDGE_URL)
+    (folder / "bg.js").write_bytes(b"changed")
+    a, md, html = scan(tmp_path)
+    assert file_checks(a) == {ID: "not_checked"}
+    assert not any(w.startswith("EXTENSION") for w in a["warnings"])
+    assert "signed by a key oss-intake does not know" in md and "Changed extensions" not in html
+
+
+def test_one_extensions_own_folder_is_checked(tmp_path, keys):
+    folder = install(tmp_path, keys["store"])
+    (folder / "bg.js").write_bytes(b"changed")
+    copied = tmp_path / "copy"
+    folder.rename(copied)  # its folder no longer says its ID
+    a, _, _ = scan(tmp_path, path=copied)
+    assert a["browser_extensions"]["extensions"][0]["file_check"]["status"] == "modified"
+
+
+def test_an_unreadable_manifest_is_not_checked(tmp_path, keys):
+    (install(tmp_path, keys["store"]) / "manifest.json").write_text("{", encoding="utf-8")
+    a, _, _ = scan(tmp_path)
+    assert file_checks(a) == {ID: "not_checked"}
+
+
+def test_the_file_check_has_its_own_budget_shared_by_the_extensions(tmp_path, keys, monkeypatch):
+    size = sum(len(FILES[n]) for n in ("bg.js", "popup.html", "lib/util.js", "empty.txt", "data.bin", "img/photo.png"))
+    for ext_id in (ID, OTHER_ID):
+        install(tmp_path, keys["store"], ext_id)
+    monkeypatch.setattr(browserext, "READ_TOTAL_BYTES", size)
+    a, _, _ = scan(tmp_path)
+    assert file_checks(a) == {ID: "verified", OTHER_ID: "not_checked"}
+    assert any("not every file could be read" in w and OTHER_ID in w for w in a["warnings"])
+
+
+def test_a_crx_keeps_its_own_signature_check_only(tmp_path):
+    from .test_browserext import crx
+
+    f = tmp_path / "e.crx"
+    f.write_bytes(crx({"manifest.json": json.dumps(MANIFEST)}))
+    a, md, _ = scan(tmp_path, path=f)
+    assert "file_check" not in a["browser_extensions"]["extensions"][0] and "Store file check" not in md
+
+
+def test_the_fleet_view_says_files_are_not_checked():
+    from oss_intake import report
+
+    info = browserext.assess_listed([{"id": ID, "name": "n", "version": "1", "browser": "chrome", "systems": ["pc1"],
+                                      "on": [], "off": []}])
+    text = str(report.browser_section({"browser_extensions": info}))
+    assert "whether they were changed after install is not checked" in text
+
+
+def test_a_changed_older_version_is_not_reported_as_the_new_one(tmp_path, keys):
+    old = install(tmp_path / "old", keys["store"])
+    (old / "bg.js").write_bytes(b"changed")
+    new = install(tmp_path, keys["store"])
+    a, _, _ = scan(tmp_path, "--compare-with", str(old), path=new)
+    assert a["browser_extensions"]["extensions"][0]["file_check"]["status"] == "verified"
+    assert not any(w.startswith("EXTENSION FILES") for w in a["warnings"])
+
+
+def test_scanning_a_signed_profile_writes_nothing_in_it(tmp_path, keys):
+    install(tmp_path, keys["store"])
+    before = {p: p.stat().st_mtime_ns for p in (tmp_path / "Default").rglob("*")}
+    scan(tmp_path)
+    assert {p: p.stat().st_mtime_ns for p in (tmp_path / "Default").rglob("*")} == before
+
+
+@pytest.mark.parametrize("name", [b"evil\x1b[2J.js", b"evil\nline.js", b"evil\xff.js"])
+def test_a_hostile_file_name_cannot_break_or_rewrite_the_report(tmp_path, keys, name):
+    """A name that is not UTF-8 (Linux allows it) must not stop the report that would name it."""
+    folder = install(tmp_path, keys["store"])
+    try:
+        (folder / os.fsdecode(name)).write_bytes(b"x")
+    except (OSError, ValueError):
+        pytest.skip("this file system does not allow the name")
+    a, md, _ = scan(tmp_path)
+    (added,) = a["browser_extensions"]["extensions"][0]["file_check"]["added"]
+    assert added.startswith("evil\\") and added.isprintable() and "\x1b" not in md
+
+
+def test_names_in_a_result_are_always_printable_text():
+    r = extverify._result("modified", "", True, added=["a\udcff.js", "b\x1b.js", "ok \u00e9.js"])
+    assert r["added"] == ["a\\udcff.js", "b\\x1b.js", "ok \u00e9.js"]

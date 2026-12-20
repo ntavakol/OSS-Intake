@@ -5,6 +5,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Installed Chrome, Edge and Brave extensions: their files are checked against the list the Chrome Web Store (or Brave)
+  signed, `_metadata/verified_contents.json`, as Chromium checks them. Files changed, missing or added after install,
+  and a list that does not verify, lead the report; `assessment.json` has the result as `file_check`. Needs the
+  `signatures` extra. An edited `manifest.json` is not detected, because the browser rewrites that file itself, and an
+  extension with no list, or one signed by a key oss-intake does not know (Edge Add-ons), is reported as not checked.
+
 ## [0.26.1] - 2026-12-20
 
 CKEditor 4 is looked up in OSV under both its npm names, whether it is copied into an extension, installed or listed:

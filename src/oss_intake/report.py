@@ -311,6 +311,44 @@ def jetbrains_section(a: dict) -> tuple[str, list] | None:
     return f"JetBrains plugins ({len(plugins)})", blocks
 
 
+def _file_check_words(fc: dict | None) -> str:
+    """An installed extension's file check (extverify), for its row."""
+    if not fc:
+        return ""
+    if fc["status"] == "modified":
+        return "CHANGED: " + ", ".join(f"{fc[k + '_total']} {k}" for k in ("changed", "missing", "added")
+                                       if fc[k + "_total"])
+    if fc["status"] == "verified":
+        return (f"{fc['matched']} file{'s' if fc['matched'] != 1 else ''} match{'es' if fc['matched'] == 1 else ''}"
+                + (f"; {fc['other_files']} not in the list (not code)" if fc["other_files"] else ""))
+    return f"{'NOT VALID' if fc['status'] == 'invalid' else 'not checked'}: {fc['detail']}"
+
+
+def _file_check_blocks(exts: list) -> list:
+    """Installed Chromium extensions against the list of files their store signed: what was and was not checked."""
+    rows = []
+    for e in exts:
+        fc = e.get("file_check") or {}
+        for key, words in (("changed", "changed"), ("missing", "missing"),
+                           ("added", "added: code that is not in the store's list"),
+                           ("not_covered", "not covered by this check")):
+            if fc.get(key):
+                shown, total = fc[key][:5] if key == "not_covered" else fc[key], fc[f"{key}_total"]
+                rows.append([e["name"] or e["folder"], words, ", ".join(shown)
+                             + (f" and {total - len(shown)} more" if total > len(shown) else "")])
+    blocks: list = [("p", "Store file check: an installed extension's files against the list of hashes the store "
+                          "signed (_metadata/verified_contents.json), as Chromium checks them, with the Chrome Web "
+                          "Store's key or Brave's. A difference means the files were changed after they were "
+                          "signed, or are damaged; it does not say by whom. The browser itself rewrites some "
+                          "files, which neither Chromium nor this check can compare: manifest.json is not covered, so "
+                          "an edited manifest is not detected, and nor are the _locales messages and the icon "
+                          "and theme images. \"Not checked\" is not a pass: an unpacked extension, "
+                          "or one from another store, has no list signed by a key oss-intake knows.")]
+    if rows:
+        blocks.append(("table", ["Extension", "Files", "Which"], rows[:1000]))
+    return blocks
+
+
 def browser_section(a: dict) -> tuple[str, list] | None:
     """Browser extensions: each one's identity, the known-bad list's verdict, the permissions and site access it
     asks for (graded), and the signals in its manifest, with where each was seen."""
@@ -341,11 +379,12 @@ def browser_section(a: dict) -> tuple[str, list] | None:
                           "does not know, or one changed or bundled with other code, is not recognised, so no "
                           "findings does not mean the code it ships has none.")]
     rows = []
+    filed = any(e.get("file_check") for e in exts)  # installed or unpacked Chromium extensions, not a .crx
     for e in exts[:500]:
         f = e.get("findings") or {}
         if e.get("unreadable"):
             rows.append([e["folder"], e["id"] or "", "", "", "not checked: manifest.json could not be read", "", "",
-                         ""] + (["", ""] if ff else []))
+                         ""] + (["", ""] if ff else []) + ([_file_check_words(e.get("file_check"))] if filed else []))
             continue
         hit = e.get("known_bad")
         counts = {t: sum(1 for x in e["permissions"] if x["tier"] == t and not x["optional"]) for t in
@@ -364,9 +403,12 @@ def browser_section(a: dict) -> tuple[str, list] | None:
                      str(f.get("total", 0)) + (f" ({f['critical']} critical, {f['high']} high)"
                                                if f.get("critical") or f.get("high") else "")]
                     + (["yes" if on is True else "no" if on is False else "not recorded", sig_words[:300]] if ff
-                       else []))
+                       else []) + ([_file_check_words(e.get("file_check"))[:300]] if filed else []))
     blocks.append(("table", ["Extension", "ID", "Version", "Manifest", "Known-bad list", "Permissions asked for",
-                             "Updates from", "Findings"] + (["Turned on", "Mozilla signature"] if ff else []), rows))
+                             "Updates from", "Findings"] + (["Turned on", "Mozilla signature"] if ff else [])
+                   + (["Store file check"] if filed else []), rows))
+    if filed:
+        blocks += _file_check_blocks(exts)
     shipped = [e["name"] or e["folder"] for e in exts
                if e.get("node_modules") and (e.get("findings") or {}).get("total")]
     if shipped:
@@ -409,10 +451,10 @@ def _fleet_section(info: dict, exts: list, kb: dict) -> tuple[str, list]:
                           "machines, as osquery listed them. For Chrome, Edge and Brave, each manifest osquery read "
                           "is graded as a file's would be; osquery gives no manifest for Firefox and Safari "
                           "extensions, so those are checked by ID and version only. The extensions' files are not "
-                          "seen: no code signals, no signatures, and no findings of their own. Chrome can leave an "
-                          "updated extension's old version on disk until it cleans up: osquery lists it too, and it "
-                          "is shown as a leftover copy, not installed, but still checked against the known-bad "
-                          "list."),
+                          "seen: no code signals, no signatures, no findings of their own, and whether they were "
+                          "changed after install is not checked. Chrome can leave an updated extension's old version "
+                          "on disk until it cleans up: osquery lists it too, and it is shown as a leftover copy, "
+                          "not installed, but still checked against the known-bad list."),
                     ("p", f"Known-bad list: {kb.get('entries', 0)} browser extension entr"
                           f"{'y' if kb.get('entries') == 1 else 'ies'} (list of {kb.get('updated') or 'unknown date'})"
                           ", checked for every extension, whatever its kind.")]
