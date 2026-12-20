@@ -2793,6 +2793,42 @@ def test_a_package_url_without_a_slash_does_not_stop_the_run(tmp_path):
                      "--scanners", "trivy", "--offline", "--quiet"]) == cli.EXIT_OK
 
 
+@pytest.mark.parametrize("purl", ["pkg:npm?x/a@1", "pkg:npm#x/a@1", "pkg:?/a@1", "pkg:npm/a?x@1", "pkg:npm/a#x@1",
+                                  "pkg:deb/ubuntu/@1"])
+def test_a_package_url_cut_short_by_its_qualifiers_does_not_stop_the_run(tmp_path, purl):
+    """Fuzzing (20 Dec): the filter read the whole package URL and split_purl only what is before '?' or '#', so
+    'pkg:npm?x/a@1' passed the one and stopped the run in the other, and 'pkg:npm/a?x@1' gave a row with no name.
+    Both are left out of the upgrade comparison; the finding, and the other package's row, are still reported."""
+    def vuln(vid, name, purl):
+        return {"VulnerabilityID": vid, "PkgName": name, "InstalledVersion": "1.0.0", "FixedVersion": "1.0.1",
+                "Severity": "HIGH", "PkgIdentifier": {"PURL": purl}}
+
+    trivy = {"SchemaVersion": 2, "ArtifactName": "x",
+             "Results": [{"Target": "app", "Class": "lang-pkgs", "Type": "npm", "Vulnerabilities": [
+                 vuln("CVE-2099-4000", "odd", purl), vuln("CVE-2099-4001", "fine", "pkg:npm/fine@1.0.0")]}]}
+    tj = tmp_path / "t.json"
+    tj.write_text(json.dumps(trivy), encoding="utf-8")
+    out = tmp_path / "o"
+    assert cli.main(["--image", "owner/app:1.0", "--out", str(out), "--from-trivy-json", str(tj),
+                     "--scanners", "trivy", "--offline", "--quiet"]) == cli.EXIT_OK
+    a = json.loads((out / "assessment.json").read_text(encoding="utf-8"))
+    assert [r["package"] for r in a["upgrades"]["rows"]] == ["fine"]
+    with (out / "findings.csv").open(encoding="utf-8", newline="") as fh:
+        assert {r["package"] for r in csv.DictReader(fh)} == {"odd", "fine"}
+    assert (out / "report.html").is_file() and (out / "summary.md").is_file()
+
+
+@pytest.mark.parametrize("purl", ["pkg:npm?x/a@1", "pkg:npm/a?x@1", "pkg:npm/a"])
+def test_a_vex_component_keeps_its_name_when_the_package_url_has_none(purl):
+    """The same gap in the CycloneDX VEX export: 'pkg:npm/a' was written as a component with no name, version 'a'."""
+    from oss_intake import decisions
+    from oss_intake.models import Finding
+
+    f = Finding("CVE-2099-4000", "odd", "1.0.0", purl=purl, decision_status="not_affected")
+    (c,) = decisions.cyclonedx_vex([f], "0", "2099-01-01")["components"]
+    assert (c["name"], c["version"]) == ("odd", "1.0.0")
+
+
 @pytest.mark.skipif(not hasattr(__import__("os"), "getuid"), reason="POSIX permissions")
 def test_a_relative_out_folder_is_checked_with_the_folders_above_it(tmp_path, monkeypatch):
     """Review (8 Nov): a relative --out was checked as given, so only '.' and not the shared folder above it."""

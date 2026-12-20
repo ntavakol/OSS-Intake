@@ -9,7 +9,6 @@ from __future__ import annotations
 import itertools
 import json
 import os
-import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -573,7 +572,7 @@ def _upgrade_options(args, net, assessment: dict, all_findings: list, warnings: 
     with what is still known at each (as an inventory's Packages table has had since 0.4.0)."""
     # Only package URLs that can be read (pkg:type/name@version): a scanner report is input, and one odd purl must
     # not stop the run.
-    seen = {f.purl for f in all_findings if f.purl and re.match(r"^pkg:[^/]+/[^@]+@", f.purl)}
+    seen = {f.purl for f in all_findings if f.purl and inventory_report.can_split(f.purl)}
     rows = [r for r in inventory_report.package_rows([{"purl": p, "labels": {}} for p in sorted(seen)],
                                                      all_findings) if r["findings"]]
     if not rows:

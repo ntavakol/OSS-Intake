@@ -2,3 +2,5 @@
 tests/fixtures/real/al2023-repomd.xml* -text
 # A real Chrome Web Store file list: its SHA-256 is checked, so never convert line endings.
 tests/fixtures/real/chrome-verified_contents.json -text
+# Inputs the fuzzer found, kept byte for byte as regression seeds.
+tests/fixtures/fuzz/* -text

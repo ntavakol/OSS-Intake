@@ -399,6 +399,8 @@ def cyclonedx_vex(findings: list[Finding], tool_version: str, as_of: str) -> dic
             try:
                 _, name, version = split_purl(purl)
             except ValueError:
+                name = ""
+            if not name:  # pkg:npm, or pkg:npm/a with no version: the finding says what it is
                 name, version = f.package, f.installed
             components[purl] = {"type": "library", "bom-ref": purl, "name": name, "version": version, "purl": purl}
         analysis: dict = {"state": CDX_STATE[f.decision_status]}
