@@ -6,7 +6,7 @@ which no decision sets aside."""
 
 from __future__ import annotations
 
-from . import checks
+from . import browserext, checks
 
 
 def not_evaluated(wanted: list[str], age_info: dict, registry: dict | None, args,
@@ -32,6 +32,16 @@ def not_evaluated(wanted: list[str], age_info: dict, registry: dict | None, args
     browser = getattr(args, "browser_info", None)
     if "permission-drift" in wanted and not (browser or {}).get("changes"):
         out.append(("permission-drift", "the two versions were not compared"))
+    if "modified" in wanted:
+        exts = (browser or {}).get("extensions", [])
+        missed = [browserext.label(e) for e in exts if browserext.files_unchecked(e)]
+        if missed:
+            out.append(("modified", f"the files of {len(missed)} extension(s) could not be checked, as the report's "
+                                    f"warnings explain: {', '.join(missed[:10])}"
+                                    + (f" and {len(missed) - 10} more" if len(missed) > 10 else "")))
+        elif all((e.get("file_check") or {}).get("status") in (None, "not_checked") for e in exts):
+            out.append(("modified", "no extension's files could be checked: none has a list signed by a key "
+                                    "oss-intake knows"))
     if "recent" in wanted and age_info.get("status") != "ok" and not age_info.get("recent"):
         out.append(("recent", age_info.get("reason") or f"{age_info.get('errors', 0)} lookups failed, "
                                                          f"{age_info.get('skipped_limit', 0)} over the limit"))
@@ -101,5 +111,6 @@ def met(wanted: list[str], findings: list, age_info: dict, registry: dict | None
         "mismatch": bool(registry and registry.get("status") == "mismatch"),
         "unchecked": unchecked > 0,
         "permission-drift": bool(((browser or {}).get("changes") or {}).get("drift")),
+        "modified": any(browserext.files_changed(e) for e in (browser or {}).get("extensions", [])),
     }
     return [w for w in wanted if met[w]]

@@ -415,7 +415,48 @@ is looked up under both IDs. A file that fails (changed after it was signed, an
 ID no signer owns, a header Chromium would refuse) leads the report; one signed only by its developer, not by the
 Chrome Web Store, is a warning, as it did not come from the store as is. Without the extra, what needs no
 cryptography is still checked, and the report says the signatures were not. Installed extensions are kept unpacked,
-so there is no signature to check for them.
+so there is no `.crx` signature left to check; their files are checked instead, as described next.
+
+**Were an installed extension's files changed?** The Chrome Web Store puts a signed list of the extension's files and
+their hashes in each extension (`_metadata/verified_contents.json`). For an installed extension, a profile or an
+extension's folder, oss-intake checks that list's signature with the Chrome Web Store's key (or Brave's, for the few
+extensions Brave hosts), both pinned from the browsers' source, then compares the files on disk with it, as Chromium
+does. This needs the `signatures` extra. The "Store file check" column says one of:
+
+| Result | Meaning |
+|---|---|
+| N files match | The signature verifies, and every file the check covers is the one the store signed |
+| CHANGED | Files were changed or are missing, or code was added (a script, a page, WebAssembly, or any file the manifest loads). They were changed after the store signed them, or are damaged. Leads the report |
+| NOT VALID | The extension updates from the Chrome Web Store, but its list does not verify or cannot be read, or the list was signed for another extension or version. Leads the report |
+| not checked | There is no list (an unpacked extension, one in development, or one not from a store), the list is signed by a key oss-intake does not know, the `signatures` extra is missing, or a limit was reached. Never a pass, and never reported as changed |
+
+What it cannot tell you:
+
+- **An edited `manifest.json` is not detected**, so added permissions are not either. The browser rewrites
+  `manifest.json`, the `_locales` messages and the icon, action and theme images when it installs an extension, so
+  neither Chromium nor oss-intake can compare them. The report lists them as not covered.
+- A difference is not proof of malware, and the check does not say who made it.
+- Edge Add-ons extensions carry such a list too, but no public source says whose key signs it, so they show as not
+  checked unless a pinned key verifies it. An extension whose manifest names another update address is also not
+  checked rather than not valid, so someone who can edit the extension can turn one into the other.
+- A Chrome Web Store extension with no list at all is a warning: deleting the list would hide a change.
+
+`--fail-on modified` turns this into a gate, separate from `malicious`, because a changed file is not proof of malware:
+
+```bash
+oss-intake --browser chrome --out ./reports --fail-on modified,malicious
+```
+
+| Exit | When |
+|---|---|
+| 3 | An extension is CHANGED or NOT VALID |
+| 1 | None is, but the files of one that should have been checked were not: it updates from the Chrome Web Store, its list is signed by a key oss-intake knows, its manifest could not be read, or the `signatures` extra is missing. Also when no extension at all could be checked |
+| 0 | Every extension that should have been checked matches. One that is not from the Chrome Web Store, and has no list signed by a key oss-intake knows, does not count either way |
+| 2 | The input has no such list: a `.crx`, Firefox, Safari, an SBOM, an image or a package |
+
+Extra files that are not code (such as `.DS_Store`) are counted, not flagged. At most 400 MB is read in a run for this
+check, apart from what the code signals read; an extension past the limit is not checked. Firefox, Safari and the
+osquery fleet view do not have this check.
 
 An extension that ships a `node_modules` folder often ships build and command-line tools with it; the report says
 so beside its findings, as some of those packages may never be loaded in the browser.
@@ -701,7 +742,7 @@ All inputs are validated before any scanner runs. The image must carry an explic
 | `--quiet` | Print only the result line and errors |
 | `--likelihood`, `--likelihood-config FILE` | Add the 5x5 likelihood heuristic, with optional custom rules |
 | `--fail-on-likelihood N` | Exit code 3 when the suggestion is N or higher, for pipelines. When a rule at N or higher depends on evidence from a source that failed on this run (CISA KEV, malicious package data, EPSS or the exploit indexes did not load), the gate fails with exit 1 rather than passing on the lower result, and names what was missing. A source you turned off (`--offline`, `--no-kev`) is your choice, reported in the run, and does not do this |
-| `--fail-on LIST` | Exit code 3 when any is found, for CI: `malicious`, `kev`, `act` (Act now: packages only; a known-bad VS Code or browser extension, which the executive summary also counts under Act now, fails `malicious`), `critical`, `high` (high or critical), `recent` (a release newer than `--release-age-days`; a version in a registry deps.dev covers that has no date there yet, as for a release only hours old, fails it with exit 1, while registries deps.dev does not cover are left to `unknown-age`), `unknown-age` (a language package version with no release date on deps.dev: not indexed yet, as for a release only hours old, or a registry deps.dev does not cover, such as RubyGems and CRAN; versions that could not be looked up are named, and components without a usable package URL are listed as not checked instead), `mismatch` (registry checksum: fails with exit 1 when the file could not be compared, and is refused for an image, `--package`, a folder, lockfile, SBOM, renv.lock or package list), `unchecked` (an SBOM component or renv.lock package that could not be checked: a type no source covers, no usable package URL, or an renv.lock package not from CRAN; refused for anything but an SBOM or renv.lock, as only they list what was left out), `permission-drift` (a browser extension update, with `--compare-with`, that asks for more than the older version: a new permission or site pattern, optional ones included, new content-script sites, or a new update address; refused without `--compare-with`). Findings set aside by evidence or a decision do not count, apart from malicious packages. A gate whose check is turned off is refused (exit 2); one whose check could not run fully fails with exit 1 rather than passing |
+| `--fail-on LIST` | Exit code 3 when any is found, for CI: `malicious`, `kev`, `act` (Act now: packages only; a known-bad VS Code or browser extension, which the executive summary also counts under Act now, fails `malicious`), `critical`, `high` (high or critical), `recent` (a release newer than `--release-age-days`; a version in a registry deps.dev covers that has no date there yet, as for a release only hours old, fails it with exit 1, while registries deps.dev does not cover are left to `unknown-age`), `unknown-age` (a language package version with no release date on deps.dev: not indexed yet, as for a release only hours old, or a registry deps.dev does not cover, such as RubyGems and CRAN; versions that could not be looked up are named, and components without a usable package URL are listed as not checked instead), `mismatch` (registry checksum: fails with exit 1 when the file could not be compared, and is refused for an image, `--package`, a folder, lockfile, SBOM, renv.lock or package list), `unchecked` (an SBOM component or renv.lock package that could not be checked: a type no source covers, no usable package URL, or an renv.lock package not from CRAN; refused for anything but an SBOM or renv.lock, as only they list what was left out), `permission-drift` (a browser extension update, with `--compare-with`, that asks for more than the older version: a new permission or site pattern, optional ones included, new content-script sites, or a new update address; refused without `--compare-with`), `modified` (an installed Chrome, Edge or Brave extension whose files are not those its store signed, or whose signed list is not valid; fails with exit 1 when an extension that should have a valid list could not be checked, or when none could; refused for a `.crx`, Firefox, Safari, an SBOM and anything that is not an installed or unpacked extension). Findings set aside by evidence or a decision do not count, apart from malicious packages. A gate whose check is turned off is refused (exit 2); one whose check could not run fully fails with exit 1 rather than passing |
 | `--release-age-days N` | Flag language package versions published fewer than N days ago (default 7; `0` turns it off). Compromised releases are usually live only for hours or days, before any advisory exists. One deps.dev request per package version, up to `--release-age-max` |
 | `--release-age-max N` | Release-date lookups for at most N package versions, counted after duplicates across hosts are merged (default 400); the rest are reported as not checked, never as old |
 | `--cache-dir DIR`, `--no-cache` | Where slowly changing lookups are kept between runs: OSV advisory details for a day, deps.dev release dates for 30 days, latest versions for a day, proof-of-concept lists for 7 days (default: the user cache folder, e.g. `~/.cache/oss-intake` or `~/Library/Caches/oss-intake`). Which advisories affect a version, KEV, EPSS and the exploit indexes are always fetched fresh, and "not found" is never kept (a release only hours old may not be indexed yet). A folder other users can write to, or one below a folder they can write to, is not used; on Windows, where the folders' security descriptors are read the same way, a folder outside your user profile is also not used unless you add `--trust-cache-dir` to confirm only you can write to it (recorded in `assessment.json`; it never overrides what the permissions show). `--no-cache` keeps nothing |

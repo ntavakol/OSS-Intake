@@ -93,7 +93,8 @@
     "recent",
     "unchecked",
     "unknown-age",
-    "permission-drift"
+    "permission-drift",
+    "modified"
    ],
    "message": "unknown value",
    "valid": [
@@ -1222,6 +1223,65 @@
     "{file}",
     "--fail-on",
     "malicious",
+    "--out",
+    "{out}"
+   ]
+  },
+  {
+   "id": "modified-needs-installed-extensions",
+   "command": "scan",
+   "when": {
+    "all": [
+     {
+      "has": [
+       "fail_on",
+       "modified"
+      ]
+     },
+     {
+      "any": [
+       {
+        "set": "image"
+       },
+       {
+        "set": "package"
+       },
+       {
+        "set": "extension"
+       },
+       {
+        "set": "jetbrains_plugin"
+       },
+       {
+        "eq": [
+         "browser",
+         "firefox"
+        ]
+       },
+       {
+        "eq": [
+         "browser",
+         "safari"
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "message": "--fail-on modified needs extensions installed in Chrome, Edge or Brave",
+   "args": [
+    "--image",
+    "owner/app:1.0",
+    "--fail-on",
+    "modified",
+    "--out",
+    "{out}"
+   ],
+   "ok_args": [
+    "--browser",
+    "chrome",
+    "--fail-on",
+    "modified",
     "--out",
     "{out}"
    ]

@@ -24,8 +24,8 @@ jobs:
       fail-fast: false
       matrix:
         # Must list every harnesses.TARGETS name (tests/test_fuzz_harnesses.py checks).
-        target: [checksums, crx_archive, crx_signature, decisions_file, ext_manifest, firefox_profile,
-          govulncheck_output, inventory_csv, js_library, likelihood_config, osquery_manifest, osv_advisory,
+        target: [checksums, crx_archive, crx_signature, decisions_file, ext_file_list, ext_manifest,
+          firefox_profile, govulncheck_output, inventory_csv, js_library, likelihood_config, osquery_manifest, osv_advisory,
           plugin_signature, renv_lock, repo_signature, safari_plist, sbom_file, scanner_report, scanner_report_run,
           service_data, vsix_archive, vsix_files, xpi_signature]
     steps:

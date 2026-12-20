@@ -244,6 +244,11 @@
    "id": "permission-drift",
    "label": "A browser extension update asks for more than the older version (with --compare-with)",
    "summary": "a browser extension update that asks for new permissions, sites or an update address"
+  },
+  {
+   "id": "modified",
+   "label": "An installed Chrome, Edge or Brave extension's files were changed after install",
+   "summary": "an installed Chrome, Edge or Brave extension whose files are not those its store signed"
   }
  ],
  "summary": [

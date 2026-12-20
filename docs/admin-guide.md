@@ -274,7 +274,7 @@ Nothing in an extension is installed or run, and only the profile's extensions f
 fields of `extensions.json` too: each add-on's ID, whether it is turned on, its signed state and where it was
 installed from): settings, history and the
 extensions' stored data are never opened. To check signatures (Chromium's on a `.crx`, Mozilla's on a `.xpi`),
-install the `signatures` extra (with pipx, `pipx inject oss-intake cryptography`). Safari's signatures are checked
+and whether an installed Chrome, Edge or Brave extension's files were changed, install the `signatures` extra (with pipx, `pipx inject oss-intake cryptography`). Safari's signatures are checked
 with Apple's own tools on a Mac, with nothing to install.
 
 On macOS, a browser's profile is another app's data, and the terminal may need Full Disk Access to read it
@@ -354,6 +354,16 @@ fails when the update asks for more permissions or sites, or changes where it up
 
 ```bash
 oss-intake --path ~/Downloads/extension-new.xpi --out report-extension-update --compare-with ~/Downloads/extension-approved.xpi --fail-on permission-drift
+```
+
+To find out whether an extension already installed in Chrome, Edge or Brave was changed on this machine, use
+`--fail-on modified`. It compares each extension's files with the list the Chrome Web Store signed, and needs the
+`signatures` extra. It cannot see an edited `manifest.json`, because the browser rewrites that file itself.
+
+[Open this example in the builder](https://ntavakol.github.io/OSS-Intake/builder/#view=form&cmd=scan&browser=chrome&out=report-chrome-extensions&fail_on=modified)
+
+```bash
+oss-intake --browser chrome --out report-chrome-extensions --fail-on modified
 ```
 
 ### Across many machines

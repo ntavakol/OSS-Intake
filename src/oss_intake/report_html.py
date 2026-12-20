@@ -16,6 +16,7 @@ from pathlib import Path
 
 from . import checks as checks_mod
 from . import safewrite
+from .browserext import files_changed
 from .health.releases import FORGE_NAMES
 from .health.workflows import files_audited
 from .models import SEVERITIES, Finding
@@ -184,6 +185,9 @@ def _tiles(a: dict) -> str:
         tiles.append(("c", "Known-bad extensions", str(bad), "on the known-bad list: remove") if bad
                      else ("a", "Browser extensions", str(high), f"of {n} ask for high-grade access") if high
                      else ("g", "Browser extensions", str(n), "none asks for high-grade access"))
+        changed = sum(1 for e in shown if files_changed(e))
+        if changed:
+            tiles.append(("c", "Changed extensions", str(changed), "files are not those the store signed"))
     chk = a.get("checks") or {}
     mal = lag.get("malicious_packages") or []
     if mal:
@@ -762,7 +766,9 @@ def render(a: dict, findings: list[Finding], top: int, caveat: str, heuristic_no
     lk = a.get("likelihood")
     mismatch = (a.get("registry_check") or {}).get("status") == "mismatch"
     mismatch = mismatch or any(e["malicious"] for e in (a.get("extensions") or {}).get("extensions", []))
-    mismatch = mismatch or any(e.get("known_bad") for e in (a.get("browser_extensions") or {}).get("extensions", []))
+    browser = (a.get("browser_extensions") or {}).get("extensions", [])
+    mismatch = mismatch or any(e.get("known_bad") for e in browser)
+    mismatch = mismatch or any(files_changed(e) for e in browser)
     accent = "c" if a["lag"].get("malicious") or mismatch else tone_level(lk["level"]) if lk else "n"
     parts = ['<!doctype html><html lang="en"><head><meta charset="utf-8">',
              CSP_META,

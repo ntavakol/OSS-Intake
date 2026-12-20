@@ -867,7 +867,7 @@
      "dest": "fail_on",
      "exclusive_group": null,
      "flag": "--fail-on",
-     "help": "exit 3 if any of these is found, for CI: malicious, kev, act, critical, high, recent, unknown-age, mismatch, unchecked, permission-drift (comma separated; findings set aside by evidence or an assessor decision do not count)",
+     "help": "exit 3 if any of these is found, for CI: malicious, kev, act, critical, high, recent, unknown-age, mismatch, unchecked, permission-drift, modified (comma separated; findings set aside by evidence or an assessor decision do not count)",
      "kind": "value",
      "metavar": "LIST",
      "required": false,
