@@ -25,6 +25,7 @@ from oss_intake import (
     conditions,
     crxsign,
     decisions,
+    extverify,
     firefox,
     inputs,
     integrity,
@@ -234,6 +235,25 @@ def crx_signature(data: bytes) -> None:
     crxsign.check(_file(b"Cr24" + struct.pack("<II", 3, len(data)) + data + CRX_ZIP, "framed.crx"))
 
 
+def ext_file_list(data: bytes) -> None:
+    """An installed extension's _metadata/verified_contents.json (extverify): the bytes as the whole file, and as the
+    signed payload (which a fuzzer cannot reach through the signature), compared with a small folder."""
+    folder = Path(tempfile.mkdtemp(dir=_TMP))
+    try:
+        (folder / "_metadata").mkdir()
+        (folder / "_metadata" / "verified_contents.json").write_bytes(data)
+        (folder / "bg.js").write_bytes(b"x")
+        got = extverify.check(folder, {}, "a" * 32, "1.0", True, [1000])
+        if got["status"] not in ("invalid", "not_checked"):  # nothing here is signed
+            raise AssertionError(got)
+        try:
+            extverify._compare(folder, {}, extverify.parse_payload(data), [1000], "darwin")
+        except (extverify._Bad, extverify._Limit):
+            pass
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 # Amazon's real repomd.xml (tests/fixtures/real), so a seed signature verifies and the fuzzer starts on the good path.
 AL2023_REPOMD = (Path(__file__).resolve().parent.parent / "fixtures" / "real" / "al2023-repomd.xml").read_bytes()
 
@@ -399,7 +419,8 @@ TARGETS = {f.__name__: f for f in (sbom_file, inventory_csv, decisions_file, ren
                                    scanner_report_run, osv_advisory, vsix_archive, vsix_files, checksums,
                                    likelihood_config, govulncheck_output, service_data, plugin_signature,
                                    crx_archive, ext_manifest, crx_signature, repo_signature, safari_plist,
-                                   firefox_profile, xpi_signature, osquery_manifest, js_library)}
+                                   firefox_profile, xpi_signature, osquery_manifest, js_library,
+                                   ext_file_list)}
 
 
 def run(name: str):

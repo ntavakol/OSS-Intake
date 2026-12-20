@@ -216,6 +216,14 @@ def seeds(name: str) -> list[bytes]:
         return [armored, pgpsig.dearmor(armored)]
     if name == "crx_signature":
         return [_crx_header(), b"Cr24" + struct.pack("<II", 3, len(_crx_header())) + _crx_header() + CRX_ZIP]
+    if name == "ext_file_list":
+        # Built here, not with tests/verifiedsigner.py: the fuzzing job has no cryptography.
+        block = {"block_size": 4096, "hash_block_size": 4096, "format": "treehash",
+                 "files": [{"path": "bg.js", "root_hash": base64.urlsafe_b64encode(b"\x00" * 32).decode()}]}
+        body = json.dumps({"item_id": "a" * 32, "item_version": "1.0", "content_hashes": [block]}).encode()
+        signature = {"header": {"kid": "webstore"}, "protected": "e30", "signature": "AAAA"}
+        return [body, json.dumps([{"description": "treehash per file", "signed_content": {
+            "payload": base64.urlsafe_b64encode(body).decode(), "signatures": [signature]}}]).encode()]
     if name == "ext_manifest":
         return [SEP.join([b"// comment\n" + json.dumps(_EXT_MANIFEST, indent=1).encode(), _MESSAGES, _EXT_CODE,
                           b'<script src="https://cdn.example.com/a.js"></script>']),

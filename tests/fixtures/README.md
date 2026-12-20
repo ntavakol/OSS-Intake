@@ -10,3 +10,9 @@ No test makes a live network call.
 `scripts/extract_regression_fixture.py`. Each file keeps only the rows needed to pin a bug found
 on real data (see `tests/test_real_regressions.py`). Image names and install paths are replaced with neutral
 ones (`example/spring-app`, `/opt/app/app.jar`); the package data is as the scanner reported it.
+
+`real/chrome-verified_contents.json` is the unedited `_metadata/verified_contents.json` of Google Docs Offline
+(`ghbmnnjooekpmoecnnnilnnbdlolhkhi`, version 1.113.1), as the Chrome Web Store delivered it. The extension is Google's
+own and closed source: the file holds only its file names, their hashes and the store's signature, none of its code.
+Editing or trimming it would break the signature. Its SHA-256 is
+`f095a19830801fab03fcfdf99d65f078ee8d5c42ebc656001d456c00fe95bd71` (see `tests/test_extverify.py`).
