@@ -426,7 +426,7 @@ does. This needs the `signatures` extra. The "Store file check" column says one 
 | Result | Meaning |
 |---|---|
 | N files match | The signature verifies, and every file the check covers is the one the store signed |
-| CHANGED | Files were changed or are missing, or code was added (a script, a page, WebAssembly, or any file the manifest loads). They were changed after the store signed them, or are damaged. Leads the report |
+| CHANGED | Files were changed or are missing, or code was added (a script, a page, WebAssembly, or any file the manifest loads). Every file the manifest loads must be on disk as a regular file, not behind a link, and be in the list and match it. They were changed after the store signed them, or are damaged. Leads the report |
 | NOT VALID | The extension updates from the Chrome Web Store, but its list does not verify or cannot be read, or the list was signed for another extension or version. Leads the report |
 | not checked | There is no list (an unpacked extension, one in development, or one not from a store), the list is signed by a key oss-intake does not know, the `signatures` extra is missing, or a limit was reached. Never a pass, and never reported as changed |
 
@@ -439,7 +439,9 @@ What it cannot tell you:
 - Edge Add-ons extensions carry such a list too, but no public source says whose key signs it, so they show as not
   checked unless a pinned key verifies it. An extension whose manifest names another update address is also not
   checked rather than not valid, so someone who can edit the extension can turn one into the other.
-- A Chrome Web Store extension with no list at all is a warning: deleting the list would hide a change.
+- A Chrome Web Store extension with no list at all is a warning: deleting the list would hide a change. But someone
+  who deletes the list and also removes `update_url` from the manifest makes it look like an extension that is not
+  from a store: it is reported as not checked with no warning, and `--fail-on modified` does not count it.
 
 `--fail-on modified` turns this into a gate, separate from `malicious`, because a changed file is not proof of malware:
 
@@ -454,7 +456,10 @@ oss-intake --browser chrome --out ./reports --fail-on modified,malicious
 | 0 | Every extension that should have been checked matches. One that is not from the Chrome Web Store, and has no list signed by a key oss-intake knows, does not count either way |
 | 2 | The input has no such list: a `.crx`, Firefox, Safari, an SBOM, an image or a package |
 
-Extra files that are not code (such as `.DS_Store`) are counted, not flagged. At most 400 MB is read in a run for this
+Extra files that are not code (such as `.DS_Store`) are counted, not flagged. As in Chromium, the paths content
+scripts and background scripts load are file names, so `?` and `#` are part of them; pages and the service worker are
+addresses, so `popup.html?mode=small` loads `popup.html`. A listed file Chromium never unpacks from the store's package
+is not reported as missing: a `.exe`, and in a theme anything but images, JSON and names without an extension. At most 400 MB is read in a run for this
 check, apart from what the code signals read; an extension past the limit is not checked. Firefox, Safari and the
 osquery fleet view do not have this check.
 

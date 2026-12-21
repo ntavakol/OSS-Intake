@@ -129,6 +129,114 @@ def test_a_script_named_as_an_icon_is_still_checked(ext):
     assert check(ext)["changed"] == ["lib/util.js"]
 
 
+# Every path the manifest loads must be a regular file the walk finds (not behind a link), listed, and matching.
+# Review of 0.27.0: each of these was "verified".
+
+def _loads(ext: Path, **extra) -> None:
+    (ext / "manifest.json").write_text(json.dumps({**MANIFEST, **extra}), encoding="utf-8")
+
+
+def _script(name: str) -> dict:
+    return {"content_scripts": [{"matches": ["https://example.com/*"], "js": [name]}]}
+
+
+def test_code_loaded_through_a_linked_folder_inside_the_extension_is_a_finding(ext):
+    (ext / "img" / "evil.txt").write_bytes(b"alert(1)")
+    _link(ext / "alias", Path("img"), folder=True)
+    _loads(ext, **_script("alias/evil.txt"))
+    r = check(ext)
+    assert r["status"] == "modified" and r["changed"] == ["alias/evil.txt"]
+
+
+@pytest.mark.parametrize("name", ["evil?x.txt", "evil#x.txt", "lib/a?b#c.js"])
+@pytest.mark.parametrize("key", ["content_scripts", "background.scripts"])
+def test_question_marks_and_hashes_are_part_of_a_loaded_file_name(ext, name, key):
+    """Content scripts and background scripts are file names in Chromium (Extension::GetResource), not URLs."""
+    try:
+        (ext / name).write_bytes(b"alert(1)")
+    except OSError:
+        pytest.skip("this file system does not allow the name")
+    _loads(ext, **(_script(name) if key == "content_scripts" else {"background": {"scripts": [name]}}))
+    r = check(ext)
+    assert r["status"] == "modified" and r["added"] == [name]
+
+
+@pytest.mark.parametrize("name", ["_metadata/computed_hashes.json", "_metadata/generated_indexed_rulesets/_ruleset1"])
+def test_a_file_the_manifest_loads_gets_no_exemption_as_the_browsers_own(ext, name):
+    (ext / name).parent.mkdir(parents=True, exist_ok=True)
+    (ext / name).write_bytes(b"alert(1)")
+    _loads(ext, **_script(name))
+    r = check(ext)
+    assert r["status"] == "modified" and r["added"] == [name]
+
+
+@pytest.mark.parametrize("extra", [_script("ghost.js"), {"background": {"service_worker": "ghost.js"}},
+                                   {"options_page": "ghost.html?x=1"}])
+def test_a_loaded_path_that_does_not_exist_is_a_finding(ext, extra):
+    _loads(ext, **extra)
+    r = check(ext)
+    assert r["status"] == "modified" and r["added"] == [r["added"][0]] and r["added"][0].startswith("ghost.")
+
+
+@pytest.mark.parametrize("name, result", [("img/icon.png", "changed"), ("_locales/en/messages.json", "changed"),
+                                          ("manifest.json", "changed")])
+def test_a_loaded_file_gets_no_exemption_as_one_the_browser_rewrites(ext, name, result):
+    """Icons, _locales messages and manifest.json are not covered, unless the manifest loads them as code."""
+    (ext / name).write_bytes((ext / name).read_bytes() + b"\nalert(1)")
+    _loads(ext, **_script(name))
+    r = check(ext)
+    assert r["status"] == "modified" and r[result] == [name]
+
+
+def test_a_loaded_folder_is_a_finding(ext):
+    _loads(ext, **_script("lib"))
+    assert check(ext)["status"] == "modified"
+
+
+@pytest.mark.parametrize("extra", [
+    {"action": {"default_popup": "popup.html?mode=small#top"}},
+    {"background": {"service_worker": "/b%67.js?v=2"}},
+    {"options_ui": {"page": "./popup.html#general"}},
+    {"sandbox": {"pages": ["sandbox/*.html", "missing.html"]}},
+])
+def test_pages_are_urls_and_sandbox_pages_are_patterns_so_an_untouched_extension_is_verified(ext, extra):
+    """Pages and the service worker are URLs in Chromium (Extension::GetResourceURL): the file is the URL's path,
+    with %xx decoded and ?query and #fragment dropped. Sandbox pages are URL patterns, not files it loads."""
+    _loads(ext, **extra)
+    assert check(ext)["status"] == "verified"
+
+
+def _listed_then_removed(tmp_path: Path, key, names: list[str], **manifest) -> Path:
+    folder = tmp_path / "Extensions" / ID / "1.0.0_0"
+    folder.mkdir(parents=True)
+    for n in ["bg.js", "popup.html", *names]:  # the files MANIFEST loads
+        (folder / n).parent.mkdir(parents=True, exist_ok=True)
+        (folder / n).write_bytes(b"x")
+    (folder / "manifest.json").write_text(json.dumps({**MANIFEST, **manifest}), encoding="utf-8")
+    sign_folder(folder, key, ID, "1.0.0")
+    for n in names:
+        (folder / n).unlink()
+    return folder
+
+
+@pytest.mark.parametrize("name", ["tools/helper.exe", "SETUP.EXE", ".exe"])
+def test_a_listed_exe_is_never_unpacked_so_it_is_not_missing(tmp_path, keys, name):
+    """Chromium unpacks a CRX through ZipFileInstaller, whose ShouldExtractFile skips .exe files."""
+    r = check(_listed_then_removed(tmp_path, keys["store"], [name]))
+    assert r["status"] == "verified" and not r["missing"]
+
+
+def test_a_theme_unpacks_only_images_json_and_names_without_an_extension(tmp_path, keys):
+    folder = _listed_then_removed(tmp_path, keys["store"], ["notes.txt", "x.js", "img/sky.PNG"], theme={})
+    r = check(folder)
+    assert r["status"] == "modified" and r["missing"] == ["img/sky.PNG"] and not r["added"]
+
+
+def test_a_listed_exe_the_manifest_loads_is_still_missing(tmp_path, keys):
+    r = check(_listed_then_removed(tmp_path, keys["store"], ["helper.exe"], **_script("helper.exe")))
+    assert r["status"] == "modified" and "helper.exe" in r["missing"] + r["added"]
+
+
 def test_several_results_at_once_and_long_lists_are_cut(ext, monkeypatch):
     monkeypatch.setattr(extverify, "MAX_NAMES", 2)
     (ext / "bg.js").write_bytes(b"evil")
