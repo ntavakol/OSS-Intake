@@ -71,9 +71,16 @@ _B64URL = re.compile(r"[A-Za-z0-9_-]*={0,2}")
 _VERSION = re.compile(r"[0-9]{1,10}(?:\.[0-9]{1,10}){0,20}")
 # Chromium checks scripts and pages whatever else they are named as.
 _ALWAYS = (".js", ".mjs", ".html", ".htm", ".shtml", ".shtm")
-_CODE = (*_ALWAYS, ".cjs", ".wasm", ".xhtml")
 _BROWSERS_OWN = re.compile(r"_metadata/(?:verified_contents\.json|computed_hashes\.json|"
                            r"generated_indexed_rulesets/_ruleset[0-9]+)")
+# Unlisted files that are not the extension's: what the operating system leaves in any folder, by exact name. Every
+# other unlisted file is a finding, since a script tag runs a file whatever its name (extension resources are served
+# without nosniff, and Blink runs text/plain as a classic script).
+_SYSTEM_FILES = frozenset({".DS_Store", "Thumbs.db", "desktop.ini"})
+# Chrome writes it at the root of a theme's folder (Chromium 5d853f71): WritePackToDiskCallback writes
+# directory.Append(kThemePackFilename) (chrome/browser/themes/theme_service.cc:123), called with extension->path()
+# (line 1292), and kThemePackFilename is "Cached Theme.pak" (chrome/common/chrome_constants.h:131).
+_THEME_CACHE = "Cached Theme.pak"
 # What Chromium unpacks from a theme's CRX (ZipFileInstaller's kAllowedThemeFiletypes), names without an extension too.
 _THEME_FILES = (".bmp", ".gif", ".jpeg", ".jpg", ".json", ".png", ".webp")
 
@@ -237,6 +244,34 @@ def _loaded(data: dict) -> set[str]:
     return {_relative(n) for n in names}
 
 
+def _exposed(data: dict) -> list[str]:
+    """The web_accessible_resources patterns: plain strings in manifest version 2, "resources" lists in version 3."""
+    war = data.get("web_accessible_resources")
+    out: list[str] = []
+    for item in war if isinstance(war, list) else []:
+        out += [item] if isinstance(item, str) else _strings(item.get("resources")) if isinstance(item, dict) else []
+    return [_relative(p) for p in out if p.strip()]
+
+
+def _glob(pattern: str, name: str) -> bool:
+    """Whether name matches a resource pattern, read broadly: * is any run of characters, / included, and ? is any
+    one character. Greedy with one backtrack point, so the time is at most the pattern's length times the name's,
+    never exponential as a regular expression can be."""
+    p = n = 0
+    star, mark = -1, 0
+    while n < len(name):
+        if p < len(pattern) and pattern[p] in ("?", name[n]) and pattern[p] != "*":
+            p, n = p + 1, n + 1
+        elif p < len(pattern) and pattern[p] == "*":
+            star, mark, p = p, n, p + 1
+        elif star >= 0:
+            mark += 1
+            p, n = star + 1, mark
+        else:
+            return False
+    return all(c == "*" for c in pattern[p:])
+
+
 def _unpacked(name: str, theme: bool) -> bool:
     """Whether Chromium unpacks this listed file from the CRX (ZipFileInstaller::ShouldExtractFile): never a .exe, and
     from a theme only images, JSON and names without an extension. One it does not unpack is never on disk."""
@@ -292,6 +327,16 @@ def _compare(folder: Path, data: dict, listing: dict, budget: list[int], platfor
         parts = key.split("/")
         return key in images or (len(parts) == 3 and parts[0] == "_locales" and parts[2] == "messages.json")
 
+    theme = "theme" in data
+    exposed = [_key(p, platform) for p in _exposed(data)]
+
+    def not_its_own(rel: str, key: str) -> bool:
+        """An unlisted file the operating system or the browser left, by exact name. Never one the manifest loads or
+        shows to the web (web_accessible_resources), which is checked like any other file."""
+        if not (rel.rsplit("/", 1)[-1] in _SYSTEM_FILES or (theme and rel == _THEME_CACHE)):
+            return False  # checked first, so the patterns are only matched against these few names
+        return key not in loaded and not any(_glob(p, key) for p in exposed)
+
     changed, added, not_covered, seen = [], [], [], set()
     matched = other = 0
     unread = False
@@ -300,13 +345,13 @@ def _compare(folder: Path, data: dict, listing: dict, budget: list[int], platfor
         seen.add(key)
         if _BROWSERS_OWN.fullmatch(key) and key not in loaded:
             continue
-        if skipped(key):
+        if key in expected and skipped(key):  # the browser rewrites it, but only the store's own file
             not_covered.append(rel)
         elif key not in expected:
-            if key in loaded or key.lower().endswith(_CODE):
-                added.append(rel)
-            else:
+            if not_its_own(rel, key):
                 other += 1
+            else:
+                added.append(rel)
         else:
             try:
                 st = p.lstat()
@@ -328,7 +373,6 @@ def _compare(folder: Path, data: dict, listing: dict, budget: list[int], platfor
         return any("/".join(parts[:i]) in links for i in range(1, len(parts) + 1))
 
     missing: list[str] = []
-    theme = "theme" in data
     for key, name in names.items():
         if key in seen or skipped(key) or (key not in loaded and not _unpacked(name, theme)):
             continue

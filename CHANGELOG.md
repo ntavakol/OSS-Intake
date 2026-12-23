@@ -26,6 +26,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
   matching, or the extension is CHANGED. Found by an independent review.
 - Installed extensions: a listed `.exe`, which Chromium never unpacks, was reported missing, so an untouched extension
   could show as CHANGED. The same goes for a theme's files other than images and JSON.
+- Installed extensions: a file not in the store's list was only counted unless it was named like code, so an added
+  `y.txt` run by an added `.svg` left the extension "verified" (extension files are served without `nosniff`, and a
+  `<script>` tag runs a text file). Any unlisted file is now added, apart from `.DS_Store`, `Thumbs.db`,
+  `desktop.ini` and a theme's `Cached Theme.pak`, and never those when the manifest loads them or
+  `web_accessible_resources` matches them. An unlisted icon, theme image, `_locales` messages file or `manifest.json`
+  is added too: the browser rewrites these, so only the listed ones are skipped.
 - The CycloneDX VEX export names a component by its finding when the package URL has no version (`pkg:npm/a`); it was
   written with an empty name and the package's name as its version.
 

@@ -657,12 +657,13 @@ def _url_path(url: str) -> str:
 def loads(data: dict) -> set[str]:
     """The files the manifest tells the browser to load as scripts and pages. Content scripts and background scripts
     are file names, where ? and # are part of the name (Chromium's GetResource); pages and the service worker are
-    URLs, whose file is the URL's path (GetResourceURL)."""
+    URLs, whose file is the URL's path (GetResourceURL). Background scripts are both: Chromium checks the name, and
+    its generated background page loads each with <script src="NAME"> (GenerateBackgroundPageContents)."""
     files: list[object] = []
     urls: list[object] = []
     bg = data.get("background")
     if isinstance(bg, dict):
-        urls += [bg.get("service_worker"), bg.get("page")]
+        urls += [bg.get("service_worker"), bg.get("page"), *_strings(bg.get("scripts"))]
         files += _strings(bg.get("scripts"))
     scripts = data.get("content_scripts")
     for cs in scripts if isinstance(scripts, list) else []:
