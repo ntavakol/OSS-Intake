@@ -426,7 +426,7 @@ does. This needs the `signatures` extra. The "Store file check" column says one 
 | Result | Meaning |
 |---|---|
 | N files match | The signature verifies, and every file the check covers is the one the store signed |
-| CHANGED | Files were changed or are missing, or code was added (a script, a page, WebAssembly, or any file the manifest loads). They were changed after the store signed them, or are damaged. Leads the report |
+| CHANGED | Files were changed or are missing, or a file was added that is not in the list, whatever its name. Every file the manifest loads must be on disk as a regular file, not behind a link, and be in the list and match it. They were changed after the store signed them, or are damaged. Leads the report |
 | NOT VALID | The extension updates from the Chrome Web Store, but its list does not verify or cannot be read, or the list was signed for another extension or version. Leads the report |
 | not checked | There is no list (an unpacked extension, one in development, or one not from a store), the list is signed by a key oss-intake does not know, the `signatures` extra is missing, or a limit was reached. Never a pass, and never reported as changed |
 
@@ -434,12 +434,17 @@ What it cannot tell you:
 
 - **An edited `manifest.json` is not detected**, so added permissions are not either. The browser rewrites
   `manifest.json`, the `_locales` messages and the icon, action and theme images when it installs an extension, so
-  neither Chromium nor oss-intake can compare them. The report lists them as not covered.
+  neither Chromium nor oss-intake can compare them. The report lists them as not covered. This applies only to the
+  ones in the list: such a file that the store did not list is added, like any other.
 - A difference is not proof of malware, and the check does not say who made it.
 - Edge Add-ons extensions carry such a list too, but no public source says whose key signs it, so they show as not
   checked unless a pinned key verifies it. An extension whose manifest names another update address is also not
   checked rather than not valid, so someone who can edit the extension can turn one into the other.
-- A Chrome Web Store extension with no list at all is a warning: deleting the list would hide a change.
+- A Chrome Web Store extension with no list at all is a warning: deleting the list would hide a change. But someone
+  who deletes the list and also removes `update_url` from the manifest makes it look like an extension that is not
+  from a store: it is reported as not checked with no warning, and `--fail-on modified` does not count it.
+- Whether an extension is a theme is read from its current manifest, so someone who adds `"theme"` to it hides deleted
+  files other than images and JSON: for a theme, Chromium never unpacks those, so they are not reported missing.
 
 `--fail-on modified` turns this into a gate, separate from `malicious`, because a changed file is not proof of malware:
 
@@ -454,9 +459,19 @@ oss-intake --browser chrome --out ./reports --fail-on modified,malicious
 | 0 | Every extension that should have been checked matches. One that is not from the Chrome Web Store, and has no list signed by a key oss-intake knows, does not count either way |
 | 2 | The input has no such list: a `.crx`, Firefox, Safari, an SBOM, an image or a package |
 
-Extra files that are not code (such as `.DS_Store`) are counted, not flagged. At most 400 MB is read in a run for this
-check, apart from what the code signals read; an extension past the limit is not checked. Firefox, Safari and the
-osquery fleet view do not have this check.
+A file that is not in the list is added whatever its name: the browser serves extension files without
+`X-Content-Type-Options: nosniff`, so a `<script>` tag runs a `.txt` or `.json` file as readily as a `.js` one. The
+only files counted rather than flagged are those the operating system leaves, by exact name (`.DS_Store`,
+`Thumbs.db` and `desktop.ini`, in any folder), and `Cached Theme.pak` at the top of a theme, which Chrome writes
+there. Even these are added if the manifest loads them or a `web_accessible_resources` pattern matches them.
+
+As in Chromium, the paths content scripts and background scripts load are file names, so `?` and `#` are part of
+them; pages and the service worker are addresses, so `popup.html?mode=small` loads `popup.html`. Background scripts
+are both: the name as written, and the address the browser's generated background page loads it by, must each pass.
+A listed file Chromium never unpacks from the store's package is not reported as missing: a `.exe`, and in a theme
+anything but images, JSON and names without an extension. At most 400 MB is read in a run for this check, apart from
+what the code signals read; an extension past the limit is not checked. Firefox, Safari and the osquery fleet view do
+not have this check.
 
 An extension that ships a `node_modules` folder often ships build and command-line tools with it; the report says
 so beside its findings, as some of those packages may never be loaded in the browser.

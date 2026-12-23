@@ -111,7 +111,8 @@ def test_an_added_script_or_page(ext, name):
 ])
 def test_an_added_file_the_manifest_loads_counts_whatever_its_name(ext, extra):
     (ext / "payload.dat").write_bytes(b"x")
-    assert check(ext)["status"] == "verified"
+    r = check(ext)
+    assert r["status"] == "modified" and r["added"] == ["payload.dat"]
     (ext / "manifest.json").write_text(json.dumps({**MANIFEST, **extra}), encoding="utf-8")
     assert check(ext)["added"] == ["payload.dat"]
 
@@ -127,6 +128,252 @@ def test_a_script_named_as_an_icon_is_still_checked(ext):
     (ext / "manifest.json").write_text(json.dumps({**MANIFEST, "icons": {"16": "lib/util.js"}}), encoding="utf-8")
     (ext / "lib" / "util.js").write_bytes(b"evil")
     assert check(ext)["changed"] == ["lib/util.js"]
+
+
+# Every path the manifest loads must be a regular file the walk finds (not behind a link), listed, and matching.
+# Review of 0.27.0: each of these was "verified".
+
+def _loads(ext: Path, **extra) -> None:
+    (ext / "manifest.json").write_text(json.dumps({**MANIFEST, **extra}), encoding="utf-8")
+
+
+def _script(name: str) -> dict:
+    return {"content_scripts": [{"matches": ["https://example.com/*"], "js": [name]}]}
+
+
+def test_code_loaded_through_a_linked_folder_inside_the_extension_is_a_finding(ext):
+    (ext / "img" / "evil.txt").write_bytes(b"alert(1)")
+    _link(ext / "alias", Path("img"), folder=True)
+    _loads(ext, **_script("alias/evil.txt"))
+    r = check(ext)
+    assert r["status"] == "modified" and r["changed"] == ["alias/evil.txt"]
+
+
+@pytest.mark.parametrize("name", ["evil?x.txt", "evil#x.txt", "lib/a?b#c.js"])
+@pytest.mark.parametrize("key", ["content_scripts", "background.scripts"])
+def test_question_marks_and_hashes_are_part_of_a_loaded_file_name(ext, name, key):
+    """Content scripts are file names in Chromium (Extension::GetResource), not URLs; background scripts are file names
+    too, and also URLs through the generated background page."""
+    try:
+        (ext / name).write_bytes(b"alert(1)")
+    except OSError:
+        pytest.skip("this file system does not allow the name")
+    _loads(ext, **(_script(name) if key == "content_scripts" else {"background": {"scripts": [name]}}))
+    r = check(ext)
+    url_file = [] if key == "content_scripts" else [name.split("?")[0].split("#")[0]]  # its <script src> path
+    assert r["status"] == "modified" and r["added"] == [name, *url_file]
+
+
+def test_the_generated_background_page_loads_each_script_by_its_url_path_too(ext, keys):
+    """Chromium writes <script src="ENTRY"> for each background script (GenerateBackgroundPageContents), so an entry
+    is also a URL: p%41.txt loads pA.txt. Both the name as written and the URL's path must pass."""
+    (ext / "p%41.txt").write_bytes(b"listed")
+    sign_folder(ext, keys["store"], ID, "1.0.0")
+    (ext / "pA.txt").write_bytes(b"alert(1)")
+    _loads(ext, background={"scripts": ["p%41.txt"]})
+    r = check(ext)
+    assert r["status"] == "modified" and r["added"] == ["pA.txt"]
+
+
+def test_an_unlisted_svg_the_extension_exposes_cannot_run_an_unlisted_text_file(ext):
+    """Extension resources are served without X-Content-Type-Options: nosniff (BuildHttpHeaders), and Blink runs a
+    classic script served as text/plain (AllowedByNosniff, kLaxForElement), so y.txt runs inside x.svg."""
+    (ext / "x.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg"><script href="y.txt"/></svg>', encoding="utf-8")
+    (ext / "y.txt").write_text("alert(1)", encoding="utf-8")
+    _loads(ext, web_accessible_resources=[{"resources": ["x.svg"], "matches": ["<all_urls>"]}])
+    r = check(ext)
+    assert r["status"] == "modified" and r["added"] == ["x.svg", "y.txt"]
+
+
+@pytest.mark.parametrize("name", ["notes.txt", "data.json", "lib/payload", "img/x.svg", ".DS_Store.txt",
+                                  "Cached Theme.pak", "lib/Cached Theme.pak", "._util.js", "lib/._x.svg"])
+def test_any_unlisted_file_is_a_finding(ext, name):
+    """A script tag runs a file whatever its name, so an unlisted file is not harmless because of its extension."""
+    (ext / name).parent.mkdir(parents=True, exist_ok=True)
+    (ext / name).write_bytes(b"alert(1)")
+    r = check(ext)
+    assert r["status"] == "modified" and r["added"] == [name] and r["other_files"] == 0
+
+
+@pytest.mark.parametrize("name", [".DS_Store", "lib/.DS_Store", "Thumbs.db", "lib/desktop.ini", "img/deep/Thumbs.db"])
+def test_files_the_operating_system_leaves_are_only_counted(ext, name):
+    (ext / name).parent.mkdir(parents=True, exist_ok=True)
+    (ext / name).write_bytes(b"x")
+    r = check(ext)
+    assert r["status"] == "verified" and r["other_files"] == 1
+
+
+def test_a_themes_cached_pack_is_only_counted(ext):
+    (ext / "Cached Theme.pak").write_bytes(b"x")
+    _loads(ext, theme={"colors": {"frame": [0, 0, 0]}})
+    r = check(ext)
+    assert r["status"] == "verified" and r["other_files"] == 1
+
+
+def test_a_cached_pack_below_a_themes_root_is_a_finding(ext):
+    (ext / "lib" / "Cached Theme.pak").write_bytes(b"x")
+    _loads(ext, theme={"colors": {"frame": [0, 0, 0]}})
+    r = check(ext)
+    assert r["status"] == "modified" and r["added"] == ["lib/Cached Theme.pak"]
+
+
+@pytest.mark.parametrize("name", [".DS_Store", "lib/desktop.ini", "Thumbs.db"])
+def test_a_system_file_name_the_manifest_loads_is_still_checked(ext, name):
+    (ext / name).parent.mkdir(parents=True, exist_ok=True)
+    (ext / name).write_bytes(b"alert(1)")
+    _loads(ext, **_script(name))
+    r = check(ext)
+    assert r["status"] == "modified" and r["added"] == [name] and r["other_files"] == 0
+
+
+def test_an_apple_double_name_listed_in_web_accessible_resources_is_a_finding(ext):
+    svg = '<svg xmlns="http://www.w3.org/2000/svg"><script href="y.txt"/></svg>'
+    (ext / "._x.svg").write_text(svg, encoding="utf-8")
+    _loads(ext, web_accessible_resources=[{"resources": ["._x.svg"], "matches": ["<all_urls>"]}])
+    r = check(ext)
+    assert r["status"] == "modified" and r["added"] == ["._x.svg"]
+
+
+@pytest.mark.parametrize("war", [
+    [{"resources": ["*"], "matches": ["<all_urls>"]}],
+    [{"resources": ["/lib/*"], "matches": ["<all_urls>"]}],
+    [{"resources": ["img/x.png", "l?b/.DS_*"], "extension_ids": ["*"]}],
+    ["lib/.DS_Store"],  # manifest version 2: a list of strings
+])
+def test_a_system_file_name_matched_by_web_accessible_resources_is_a_finding(ext, war):
+    (ext / "lib" / ".DS_Store").write_bytes(b"alert(1)")
+    _loads(ext, web_accessible_resources=war)
+    r = check(ext)
+    assert r["status"] == "modified" and r["added"] == ["lib/.DS_Store"] and r["other_files"] == 0
+
+
+def test_web_accessible_resources_that_match_nothing_leave_system_files_counted(ext):
+    (ext / "lib" / ".DS_Store").write_bytes(b"x")
+    _loads(ext, web_accessible_resources=[{"resources": ["img/*", "lib/*.png", "*.DS_Storex", "lib"],
+                                           "matches": ["<all_urls>"]}, "x", 5, {"resources": "lib/.DS_Store?"}])
+    r = check(ext)
+    assert r["status"] == "verified" and r["other_files"] == 1
+
+
+@pytest.mark.parametrize(("pattern", "name", "hit"), [
+    ("*", "a/b/c", True), ("a/*", "a/b/c", True), ("a*c", "abc", True), ("a*c", "abd", False),
+    ("?b", "ab", True), ("?b", "b", False), ("a**b", "ab", True), ("*a*a*a*b", "a" * 3000, False),
+    ("", "", True), ("", "a", False), ("abc", "ab", False), ("a*", "a", True), ("*", "", True),
+    ("lib/*", "lib/", True), ("a*?", "a", False),
+])
+def test_glob(pattern, name, hit):
+    assert extverify._glob(pattern, name) is hit
+
+
+@pytest.mark.parametrize("name", ["_metadata/computed_hashes.json", "_metadata/generated_indexed_rulesets/_ruleset1"])
+def test_a_file_the_manifest_loads_gets_no_exemption_as_the_browsers_own(ext, name):
+    (ext / name).parent.mkdir(parents=True, exist_ok=True)
+    (ext / name).write_bytes(b"alert(1)")
+    _loads(ext, **_script(name))
+    r = check(ext)
+    assert r["status"] == "modified" and r["added"] == [name]
+
+
+@pytest.mark.parametrize("extra", [_script("ghost.js"), {"background": {"service_worker": "ghost.js"}},
+                                   {"options_page": "ghost.html?x=1"}])
+def test_a_loaded_path_that_does_not_exist_is_a_finding(ext, extra):
+    _loads(ext, **extra)
+    r = check(ext)
+    assert r["status"] == "modified" and r["added"] == [r["added"][0]] and r["added"][0].startswith("ghost.")
+
+
+@pytest.mark.parametrize("name, result", [("img/icon.png", "changed"), ("_locales/en/messages.json", "changed"),
+                                          ("manifest.json", "changed")])
+def test_a_loaded_file_gets_no_exemption_as_one_the_browser_rewrites(ext, name, result):
+    """Icons, _locales messages and manifest.json are not covered, unless the manifest loads them as code."""
+    (ext / name).write_bytes((ext / name).read_bytes() + b"\nalert(1)")
+    _loads(ext, **_script(name))
+    r = check(ext)
+    assert r["status"] == "modified" and r[result] == [name]
+
+
+# The browser rewrites icons, theme images, _locales messages and manifest.json, so a listed one is not compared. An
+# unlisted one was never the store's: it is a finding like any other unlisted file.
+
+@pytest.mark.parametrize(("name", "extra"), [
+    ("img/new.png", {"icons": {"16": "/img/icon.png", "48": "img/new.png"}}),
+    ("img/act2.png", {"action": {"default_icon": {"32": "img/act2.png"}, "default_popup": "popup.html"}}),
+    ("img/frame.png", {"theme": {"images": {"theme_frame": "img/frame.png"}}}),
+    ("_locales/zz/messages.json", {}),
+])
+def test_an_unlisted_file_the_browser_would_rewrite_is_a_finding(ext, name, extra):
+    (ext / name).parent.mkdir(parents=True, exist_ok=True)
+    (ext / name).write_bytes(b"alert(1)")
+    _loads(ext, **extra)
+    r = check(ext)
+    assert r["status"] == "modified" and r["added"] == [name] and name not in r["not_covered"]
+
+
+def test_an_unlisted_manifest_is_a_finding(tmp_path, keys):
+    folder = tmp_path / "Extensions" / ID / "1.0.0_0"
+    for name, data in FILES.items():
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_bytes(data)
+    sign_folder(folder, keys["store"], ID, "1.0.0")  # the list names no manifest.json
+    (folder / "manifest.json").write_text(json.dumps(MANIFEST), encoding="utf-8")
+    r = check(folder)
+    assert r["status"] == "modified" and r["added"] == ["manifest.json"]
+
+
+def test_a_system_file_name_the_manifest_declares_as_an_icon_is_only_counted(ext):
+    (ext / "img" / ".DS_Store").write_bytes(b"x")
+    _loads(ext, icons={"16": "/img/icon.png", "48": "img/.DS_Store"})
+    r = check(ext)
+    assert r["status"] == "verified" and r["other_files"] == 1 and "img/.DS_Store" not in r["not_covered"]
+
+
+def test_a_loaded_folder_is_a_finding(ext):
+    _loads(ext, **_script("lib"))
+    assert check(ext)["status"] == "modified"
+
+
+@pytest.mark.parametrize("extra", [
+    {"action": {"default_popup": "popup.html?mode=small#top"}},
+    {"background": {"service_worker": "/b%67.js?v=2"}},
+    {"options_ui": {"page": "./popup.html#general"}},
+    {"sandbox": {"pages": ["sandbox/*.html", "missing.html"]}},
+])
+def test_pages_are_urls_and_sandbox_pages_are_patterns_so_an_untouched_extension_is_verified(ext, extra):
+    """Pages and the service worker are URLs in Chromium (Extension::GetResourceURL): the file is the URL's path,
+    with %xx decoded and ?query and #fragment dropped. Sandbox pages are URL patterns, not files it loads."""
+    _loads(ext, **extra)
+    assert check(ext)["status"] == "verified"
+
+
+def _listed_then_removed(tmp_path: Path, key, names: list[str], **manifest) -> Path:
+    folder = tmp_path / "Extensions" / ID / "1.0.0_0"
+    folder.mkdir(parents=True)
+    for n in ["bg.js", "popup.html", *names]:  # the files MANIFEST loads
+        (folder / n).parent.mkdir(parents=True, exist_ok=True)
+        (folder / n).write_bytes(b"x")
+    (folder / "manifest.json").write_text(json.dumps({**MANIFEST, **manifest}), encoding="utf-8")
+    sign_folder(folder, key, ID, "1.0.0")
+    for n in names:
+        (folder / n).unlink()
+    return folder
+
+
+@pytest.mark.parametrize("name", ["tools/helper.exe", "SETUP.EXE", ".exe"])
+def test_a_listed_exe_is_never_unpacked_so_it_is_not_missing(tmp_path, keys, name):
+    """Chromium unpacks a CRX through ZipFileInstaller, whose ShouldExtractFile skips .exe files."""
+    r = check(_listed_then_removed(tmp_path, keys["store"], [name]))
+    assert r["status"] == "verified" and not r["missing"]
+
+
+def test_a_theme_unpacks_only_images_json_and_names_without_an_extension(tmp_path, keys):
+    folder = _listed_then_removed(tmp_path, keys["store"], ["notes.txt", "x.js", "img/sky.PNG"], theme={})
+    r = check(folder)
+    assert r["status"] == "modified" and r["missing"] == ["img/sky.PNG"] and not r["added"]
+
+
+def test_a_listed_exe_the_manifest_loads_is_still_missing(tmp_path, keys):
+    r = check(_listed_then_removed(tmp_path, keys["store"], ["helper.exe"], **_script("helper.exe")))
+    assert r["status"] == "modified" and "helper.exe" in r["missing"] + r["added"]
 
 
 def test_several_results_at_once_and_long_lists_are_cut(ext, monkeypatch):
@@ -280,7 +527,8 @@ def test_the_block_size_comes_from_the_payload(ext, keys):
 # ------------------------------------------------------------------------------------------- names
 
 def _renamed_listing(ext, keys):
-    files = {("BG.js" if n == "bg.js" else n): d for n, d in FILES.items()}
+    listed = {**FILES, "manifest.json": json.dumps(MANIFEST).encode()}
+    files = {("BG.js" if n == "bg.js" else n): d for n, d in listed.items()}
     write_metadata(ext, sign_payload(json.dumps(payload(files, ID, "1.0.0")).encode(), keys["store"]))
 
 
@@ -291,7 +539,7 @@ def test_case_is_ignored_only_where_chromium_ignores_it(ext, keys, platform, sta
 
 
 def test_a_path_listed_twice_matches_either_hash(ext, keys):
-    body = payload(FILES, ID, "1.0.0")
+    body = payload({**FILES, "manifest.json": json.dumps(MANIFEST).encode()}, ID, "1.0.0")
     files = body["content_hashes"][0]["files"]
     files.insert(0, {"path": "bg.js", "root_hash": files[1]["root_hash"]})
     write_metadata(ext, sign_payload(json.dumps(body).encode(), keys["store"]))
@@ -305,7 +553,8 @@ def test_listed_names_that_leave_the_folder_are_never_opened(ext, keys, name, mo
     opened = []
     real = extverify.tree_hash
     monkeypatch.setattr(extverify, "tree_hash", lambda p, b: opened.append(Path(p)) or real(p, b))
-    write_metadata(ext, sign_payload(json.dumps(payload({**FILES, name: b"outside"}, ID, "1.0.0")).encode(),
+    write_metadata(ext, sign_payload(json.dumps(payload({**FILES, "manifest.json": json.dumps(MANIFEST).encode(),
+                                                         name: b"outside"}, ID, "1.0.0")).encode(),
                                      keys["store"]))
     r = check(ext)
     assert r["status"] == "verified" and r["unusable_names"] == 1
@@ -449,6 +698,12 @@ def test_an_untouched_extension_is_reported_as_matching_with_what_is_not_covered
     assert file_checks(a) == {ID: "verified"}
     assert not any("FILES" in w or "file list" in w for w in a["warnings"])
     assert "6 files match" in md and "manifest.json is not covered" in md and "Changed extensions" not in html
+
+
+def test_the_report_names_system_files_left_out_of_the_list_as_such():
+    from oss_intake import report
+    words = report._file_check_words({"status": "verified", "matched": 6, "other_files": 2})
+    assert words == "6 files match; 2 system file(s) not in the list"
 
 
 def test_an_edited_manifest_is_not_detected_and_the_report_says_so(tmp_path, keys):
