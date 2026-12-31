@@ -320,7 +320,7 @@ def _file_check_words(fc: dict | None) -> str:
                                        if fc[k + "_total"])
     if fc["status"] == "verified":
         return (f"{fc['matched']} file{'s' if fc['matched'] != 1 else ''} match{'es' if fc['matched'] == 1 else ''}"
-                + (f"; {fc['other_files']} not in the list (not code)" if fc["other_files"] else ""))
+                + (f"; {fc['other_files']} system file(s) not in the list" if fc["other_files"] else ""))
     return f"{'NOT VALID' if fc['status'] == 'invalid' else 'not checked'}: {fc['detail']}"
 
 

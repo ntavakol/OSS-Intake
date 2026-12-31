@@ -33,6 +33,7 @@ import shutil
 import struct
 import sys
 from pathlib import Path
+from urllib.parse import unquote
 
 from . import jsonsafe
 from .inputs import Blocked, InputError, blocked_message
@@ -647,31 +648,47 @@ def _entropy(text: str) -> float:
     return -sum(k / n * math.log2(k / n) for k in counts.values())
 
 
-def _referenced(data: dict) -> set[str]:
-    """The files the manifest tells the browser to load (scripts, pages), as paths inside the extension: these are
-    read whatever their name or bytes."""
-    names: list[object] = []
+def _url_path(url: str) -> str:
+    """The file a page or service worker URL in the manifest loads, as Chromium resolves it (GetResourceURL, then
+    ExtensionURLToRelativeFilePath): ?query and #fragment dropped, %xx decoded, backslashes read as slashes."""
+    return unquote(url.replace("\\", "/").split("#", 1)[0].split("?", 1)[0])
+
+
+def loads(data: dict) -> set[str]:
+    """The files the manifest tells the browser to load as scripts and pages. Content scripts and background scripts
+    are file names, where ? and # are part of the name (Chromium's GetResource); pages and the service worker are
+    URLs, whose file is the URL's path (GetResourceURL). Background scripts are both: Chromium checks the name, and
+    its generated background page loads each with <script src="NAME"> (GenerateBackgroundPageContents)."""
+    files: list[object] = []
+    urls: list[object] = []
     bg = data.get("background")
     if isinstance(bg, dict):
-        names += [bg.get("service_worker"), bg.get("page"), *_strings(bg.get("scripts"))]
+        urls += [bg.get("service_worker"), bg.get("page"), *_strings(bg.get("scripts"))]
+        files += _strings(bg.get("scripts"))
     scripts = data.get("content_scripts")
     for cs in scripts if isinstance(scripts, list) else []:
         if isinstance(cs, dict):
-            names += _strings(cs.get("js"))
+            files += _strings(cs.get("js"))
     for key in ("action", "browser_action", "page_action"):
         if isinstance(data.get(key), dict):
-            names.append(data[key].get("default_popup"))
+            urls.append(data[key].get("default_popup"))
     if isinstance(data.get("options_ui"), dict):
-        names.append(data["options_ui"].get("page"))
+        urls.append(data["options_ui"].get("page"))
     if isinstance(data.get("side_panel"), dict):
-        names.append(data["side_panel"].get("default_path"))
-    if isinstance(data.get("sandbox"), dict):
-        names += _strings(data["sandbox"].get("pages"))
+        urls.append(data["side_panel"].get("default_path"))
     if isinstance(data.get("chrome_url_overrides"), dict):
-        names += list(data["chrome_url_overrides"].values())
-    names += [data.get("options_page"), data.get("devtools_page")]
-    return {str(n).split("?")[0].split("#")[0].replace("\\", "/").lstrip("/") for n in names
-            if isinstance(n, str) and n.strip()}
+        urls += list(data["chrome_url_overrides"].values())
+    urls += [data.get("options_page"), data.get("devtools_page")]
+    return ({n.lstrip("/") for n in files if isinstance(n, str) and n.strip()}
+            | {_url_path(n).lstrip("/") for n in urls if isinstance(n, str) and n.strip()})
+
+
+def _referenced(data: dict) -> set[str]:
+    """The files the manifest tells the browser to load (scripts, pages), and its sandboxed pages, as paths inside the
+    extension: these are read whatever their name or bytes."""
+    sandbox = data.get("sandbox")
+    pages = _strings(sandbox.get("pages")) if isinstance(sandbox, dict) else []
+    return loads(data) | {_url_path(n).lstrip("/") for n in pages if n.strip()}
 
 
 def _binary(head: bytes) -> bool:
