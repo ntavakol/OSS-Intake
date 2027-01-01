@@ -2,8 +2,8 @@
  "source": {
   "project": "retire.js",
   "url": "https://github.com/RetireJS/retire.js",
-  "commit": "432538543ac16b1ab3c1d22f89a103d50624a130",
-  "date": "2026-12-11",
+  "commit": "46c10534043892c7a1ff42002ae3e42e4762d848",
+  "date": "2026-12-30",
   "file": "repository/jsrepository-v4.json",
   "license": "Apache-2.0",
   "copyright": "Copyright 2018 Erlend Oftedal"
