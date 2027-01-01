@@ -5,7 +5,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [0.27.0] - 2026-12-31
+## [0.27.0] - 2027-01-01
 
 Installed Chrome, Edge and Brave extensions are checked for files changed after install, and a scanner report with an
 unreadable package URL no longer stops the scan. Reviewed independently before release: the review's bypasses of the
